@@ -57,7 +57,8 @@ export function createRenderer(canvas) {
         const px = tx * TILE - camera.x;
         const py = ty * TILE - camera.y;
         const n = hashNoise(tx, ty);
-        if (type === 'meadow') ctx.fillStyle = n > 0.5 ? '#6fae4e' : '#67a347';
+        if (type === 'pinegrove') ctx.fillStyle = n > 0.5 ? '#3d7040' : '#376637';
+        else if (type === 'meadow') ctx.fillStyle = n > 0.5 ? '#6fae4e' : '#67a347';
         else if (type === 'dry') ctx.fillStyle = n > 0.5 ? '#a8a05c' : '#9d9552';
         else ctx.fillStyle = n > 0.5 ? '#5d9c44' : '#568f3e';
         ctx.fillRect(px, py, TILE + 1, TILE + 1);
@@ -97,6 +98,22 @@ export function createRenderer(canvas) {
     const y = resource.y - camera.y;
     if (x < -80 || x > VIEW_WIDTH + 80 || y < -100 || y > VIEW_HEIGHT + 80) return;
     const sway = Math.sin(elapsed * 1.2 + resource.sway) * 2;
+    if (!resource.alive && resource.regrowAt) {
+      // A picked berry bush sprouting again — food stays renewable.
+      ctx.strokeStyle = '#7ec850';
+      ctx.lineWidth = 3;
+      for (let i = -1; i <= 1; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(x + i * 6, y + 6);
+        ctx.quadraticCurveTo(x + i * 8 + sway, y - 6, x + i * 10 + sway, y - 12);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#e8f5d0';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('regrowing…', x, y - 20);
+      return;
+    }
     if (resource.kind === KIND_TREE) {
       ctx.fillStyle = '#6b4a2b';
       ctx.fillRect(x - 5, y - 8, 10, 26);
@@ -119,22 +136,37 @@ export function createRenderer(canvas) {
         ctx.fillText(`${3 - resource.hits} chops left`, x, y - 86);
       }
     } else if (resource.kind === KIND_ROCK) {
-      ctx.fillStyle = '#8b98a1';
+      // Rich outcrop nodes are bigger and glint gold.
+      const scale = resource.rich ? 1.35 : 1;
+      ctx.fillStyle = resource.rich ? '#7d8894' : '#8b98a1';
       ctx.beginPath();
-      ctx.moveTo(x - 24, y + 8);
-      ctx.lineTo(x - 16, y - 20);
-      ctx.lineTo(x + 8, y - 26);
-      ctx.lineTo(x + 26, y + 2);
-      ctx.lineTo(x + 14, y + 12);
+      ctx.moveTo(x - 24 * scale, y + 8);
+      ctx.lineTo(x - 16 * scale, y - 20 * scale);
+      ctx.lineTo(x + 8 * scale, y - 26 * scale);
+      ctx.lineTo(x + 26 * scale, y + 2);
+      ctx.lineTo(x + 14 * scale, y + 12);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#aab6bf';
       ctx.beginPath();
-      ctx.moveTo(x - 16, y - 20);
-      ctx.lineTo(x + 8, y - 26);
-      ctx.lineTo(x + 2, y - 8);
+      ctx.moveTo(x - 16 * scale, y - 20 * scale);
+      ctx.lineTo(x + 8 * scale, y - 26 * scale);
+      ctx.lineTo(x + 2 * scale, y - 8);
       ctx.closePath();
       ctx.fill();
+      if (resource.rich) {
+        ctx.fillStyle = '#ffd94d';
+        ctx.beginPath();
+        ctx.arc(x + 6, y - 12, 3.5, 0, Math.PI * 2);
+        ctx.arc(x - 8, y - 2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (resource.hits > 0) {
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${(resource.hitsLeft || 3) - resource.hits} mines left`, x, y - 30 * scale);
+        }
+      }
     } else if (resource.kind === KIND_BERRY) {
       ctx.fillStyle = '#3f7a34';
       ctx.beginPath();
@@ -246,6 +278,35 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#5d4326';
       ctx.fillRect(x - 34, y - 22, 68, 6);
       ctx.fillRect(x - 34, y + 8, 68, 6);
+    } else if (building.kind === 'workbench') {
+      // A sturdy bench with tools laid out — advanced recipes live here.
+      ctx.fillStyle = '#6b4a2b';
+      ctx.fillRect(x - 30, y - 8, 10, 34);
+      ctx.fillRect(x + 20, y - 8, 10, 34);
+      ctx.fillStyle = '#a8854f';
+      ctx.fillRect(x - 36, y - 16, 72, 12);
+      ctx.fillStyle = '#8a6a42';
+      ctx.fillRect(x - 36, y - 4, 72, 5);
+      ctx.strokeStyle = '#c8ccd2';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - 20, y - 16);
+      ctx.lineTo(x - 8, y - 26);
+      ctx.stroke();
+      ctx.fillStyle = '#5d4326';
+      ctx.fillRect(x + 6, y - 28, 16, 12);
+      ctx.fillStyle = '#ffd94d';
+      ctx.beginPath();
+      ctx.arc(x + 22, y - 22, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      const labelWidth = ctx.measureText('WORKBENCH').width + 12;
+      ctx.fillStyle = 'rgba(20,16,10,0.72)';
+      roundRect(ctx, x - labelWidth / 2, y + 30, labelWidth, 18, 5);
+      ctx.fill();
+      ctx.fillStyle = '#fff8e6';
+      ctx.fillText('WORKBENCH', x, y + 40);
     } else if (building.kind === 'spikes') {
       ctx.fillStyle = '#6b4a2b';
       ctx.beginPath();
@@ -275,7 +336,54 @@ export function createRenderer(canvas) {
     ctx.ellipse(x, y + 14, creature.radius, 7, 0, 0, Math.PI * 2);
     ctx.fill();
     const flash = creature.hitFlash > 0;
-    if (creature.kind === 'wolf') {
+    if (creature.kind === 'alpha') {
+      // The alpha: half again as big as a wolf, dark scarred fur, glowing
+      // red eyes, a scar across its muzzle.
+      const bob = Math.sin(elapsed * 9 + creature.id) * 2;
+      ctx.fillStyle = flash ? '#ffffff' : '#3a3f47';
+      ctx.beginPath();
+      ctx.ellipse(x, y + bob, 42, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + creature.facing * 36, y - 8 + bob, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x + creature.facing * 30 - 8, y - 22 + bob);
+      ctx.lineTo(x + creature.facing * 33 - 4, y - 42 + bob);
+      ctx.lineTo(x + creature.facing * 39 + 3, y - 22 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x - 40, y + bob);
+      ctx.quadraticCurveTo(x - 66, y - 10 + bob, x - 56, y - 24 + bob);
+      ctx.lineTo(x - 44, y - 8 + bob);
+      ctx.closePath();
+      ctx.fill();
+      // Scar across the muzzle.
+      ctx.strokeStyle = '#c94f4f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x + creature.facing * 30, y - 18 + bob);
+      ctx.lineTo(x + creature.facing * 44, y - 2 + bob);
+      ctx.stroke();
+      // Glowing red eyes.
+      ctx.fillStyle = '#ff3b30';
+      ctx.beginPath();
+      ctx.arc(x + creature.facing * 42, y - 11 + bob, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,59,48,0.35)';
+      ctx.beginPath();
+      ctx.arc(x + creature.facing * 42, y - 11 + bob, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22252a';
+      ctx.beginPath();
+      ctx.arc(x + creature.facing * 52, y - 5 + bob, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd94d';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ALPHA WOLF', x, y - 52 + bob);
+    } else if (creature.kind === 'wolf') {
       const bob = Math.sin(elapsed * 9 + creature.id) * 2;
       ctx.fillStyle = flash ? '#ffffff' : '#6f7680';
       ctx.beginPath();
@@ -388,6 +496,17 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#4a3220';
     ctx.fillRect(x - 9 + walk * 0.4, y + 2, 8, 16);
     ctx.fillRect(x + 1 - walk * 0.4, y + 2, 8, 16);
+    // The warm cloak drapes over the shoulders once crafted.
+    if (player.hasCloak) {
+      ctx.fillStyle = '#4a5a78';
+      ctx.beginPath();
+      ctx.moveTo(x - 18, y - 14);
+      ctx.quadraticCurveTo(x - 24, y + 10, x - 14, y + 12);
+      ctx.lineTo(x + 14, y + 12);
+      ctx.quadraticCurveTo(x + 24, y + 10, x + 18, y - 14);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.fillStyle = '#7a4a2b';
     ctx.beginPath();
     ctx.moveTo(x - 16, y + 8);
@@ -416,20 +535,50 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.translate(x + player.facing * 10, y - 6);
       ctx.rotate(player.facing * angle);
+      if (player.hasSpear) {
+        ctx.strokeStyle = '#8a6a42';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(player.facing * 44, -10);
+        ctx.stroke();
+        ctx.fillStyle = '#c8ccd2';
+        ctx.beginPath();
+        ctx.moveTo(player.facing * 44, -18);
+        ctx.lineTo(player.facing * 58, -10);
+        ctx.lineTo(player.facing * 44, -2);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = '#8a6a42';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(player.facing * 26, -6);
+        ctx.stroke();
+        ctx.fillStyle = '#c8ccd2';
+        ctx.beginPath();
+        ctx.moveTo(player.facing * 26, -14);
+        ctx.lineTo(player.facing * 38, -6);
+        ctx.lineTo(player.facing * 26, 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (player.hasSpear) {
       ctx.strokeStyle = '#8a6a42';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(player.facing * 26, -6);
+      ctx.moveTo(x + player.facing * 8, y - 4);
+      ctx.lineTo(x + player.facing * 34, y - 16);
       ctx.stroke();
       ctx.fillStyle = '#c8ccd2';
       ctx.beginPath();
-      ctx.moveTo(player.facing * 26, -14);
-      ctx.lineTo(player.facing * 38, -6);
-      ctx.lineTo(player.facing * 26, 2);
+      ctx.moveTo(x + player.facing * 34, y - 22);
+      ctx.lineTo(x + player.facing * 46, y - 16);
+      ctx.lineTo(x + player.facing * 34, y - 10);
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
     } else {
       ctx.strokeStyle = '#8a6a42';
       ctx.lineWidth = 4;
@@ -448,6 +597,39 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(x - player.facing * 14, y - 22, 3.5 * flicker, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  function drawFishing(game) {
+    const fishing = game.fishing;
+    if (!fishing || !fishing.state.fishing) return;
+    const camera = game.camera;
+    const bx = fishing.state.bobberX - camera.x;
+    const by = fishing.state.bobberY - camera.y + (fishing.state.bite ? Math.sin(game.world.state.elapsed * 18) * 4 : Math.sin(game.world.state.elapsed * 2) * 1.5);
+    // Line from the player's hands to the bobber.
+    ctx.strokeStyle = 'rgba(240,240,220,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(game.player.x - camera.x + game.player.facing * 14, game.player.y - camera.y - 10);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    // The bobber.
+    ctx.fillStyle = '#e5484d';
+    ctx.beginPath();
+    ctx.arc(bx, by, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff8e6';
+    ctx.beginPath();
+    ctx.arc(bx, by - 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    if (fishing.state.bite) {
+      ctx.fillStyle = '#ffd94d';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', bx, by - 18);
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('BITE! Press E!', bx, by - 38);
+      ctx.textAlign = 'left';
     }
   }
 
@@ -561,13 +743,13 @@ export function createRenderer(canvas) {
     drawBar(ctx, 20, 72, 230, 22, p.warmth / 100, '#4f9fd8', 'Warmth', '🔥');
     drawBar(ctx, 20, 100, 230, 16, p.stamina / 100, '#7ec850', 'Stamina', '»');
     ctx.fillStyle = 'rgba(20,16,10,0.72)';
-    roundRect(ctx, 20, 126, 250, 30, 8);
+    roundRect(ctx, 20, 126, 300, 30, 8);
     ctx.fill();
     ctx.fillStyle = '#ffe9b0';
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`🌲 ${p.inventory.wood}   🪨 ${p.inventory.stone}   🫐 ${p.inventory.berry}   🌿 ${p.inventory.herb}   🥩 ${p.inventory.meat}`, 30, 142);
+    ctx.fillText(`🌲 ${p.inventory.wood}   🪨 ${p.inventory.stone}   🫐 ${p.inventory.berry}   🌿 ${p.inventory.herb}   🥩 ${p.inventory.meat}   🐟 ${p.inventory.fish}   🦺 ${p.inventory.pelt}`, 30, 142);
     // Hotbar.
     const slots = [
       { key: '1', label: 'Axe', count: p.hasAxe ? '★' : '—', active: p.hotbar === 0 },
@@ -575,8 +757,10 @@ export function createRenderer(canvas) {
       { key: '3', label: 'Berries', count: `${p.inventory.berry}`, active: p.hotbar === 2 },
       { key: '4', label: 'Cooked', count: `${p.cookedMeat}`, active: p.hotbar === 3 },
       { key: '5', label: 'Bandage', count: `${p.bandages}`, active: p.hotbar === 4 },
+      { key: '6', label: 'Fish', count: `${p.inventory.fish}`, active: p.hotbar === 5 },
+      { key: '7', label: 'CookFish', count: `${p.cookedFish}`, active: p.hotbar === 6 },
     ];
-    const hotX = VIEW_WIDTH / 2 - 175;
+    const hotX = VIEW_WIDTH / 2 - 252;
     const hotY = VIEW_HEIGHT - 64;
     for (let i = 0; i < slots.length; i += 1) {
       const slot = slots[i];
@@ -630,7 +814,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#e8d9b0';
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('WASD move · Click gather / attack · E interact · C craft · B build · 1-5 use · Esc pause · H help', 20, 172);
+    ctx.fillText('WASD move · Click gather / attack · E interact / fish · C craft · B build · 1-7 use · Esc pause · H help', 20, 172);
     if (game.crafting.state.message) {
       ctx.fillStyle = 'rgba(20,16,10,0.75)';
       const width = ctx.measureText(game.crafting.state.message).width + 20;
@@ -650,7 +834,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(10,8,5,0.55)';
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     const panelW = 560;
-    const panelH = 440;
+    const panelH = 620;
     const px = VIEW_WIDTH / 2 - panelW / 2;
     const py = VIEW_HEIGHT / 2 - panelH / 2;
     ctx.fillStyle = '#f3e6c8';
@@ -671,7 +855,7 @@ export function createRenderer(canvas) {
     for (let i = 0; i < keys.length; i += 1) {
       const key = keys[i];
       const recipe = RECIPES[key];
-      const y = py + 84 + i * 40;
+      const y = py + 84 + i * 36;
       const can = crafting.canCraft(key);
       ctx.fillStyle = can ? '#fff8e6' : '#e8dcc0';
       roundRect(ctx, px + 24, y, panelW - 48, 34, 8);
@@ -686,7 +870,7 @@ export function createRenderer(canvas) {
       ctx.fillText(recipe.name, px + 38, y + 13);
       ctx.font = '12px sans-serif';
       ctx.fillStyle = '#6b4a2b';
-      ctx.fillText(recipe.desc, px + 38, y + 27);
+      ctx.fillText(recipe.needsWorkbench ? `${recipe.desc} (needs workbench)` : recipe.desc, px + 38, y + 27);
       const costText = Object.entries(recipe.cost).map(([k, v]) => `${v} ${RESOURCE_NAMES[k] || k}`).join(' + ');
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'right';
@@ -722,7 +906,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#fff8e6';
       ctx.font = '15px sans-serif';
       ctx.fillText('WASD / arrows move · Mouse gathers, attacks and builds · E interact · Space attack', VIEW_WIDTH / 2, 500);
-      ctx.fillText('C craft · B build · 1-5 use items · Shift sprint · Esc pause · H help', VIEW_WIDTH / 2, 524);
+      ctx.fillText('C craft · B build · 1-7 use items · Shift sprint · Esc pause · H help', VIEW_WIDTH / 2, 524);
       ctx.fillText('Survive 3 days. Keep the fire lit.', VIEW_WIDTH / 2, 566);
       ctx.textAlign = 'left';
     } else if (screen === SCREEN_PAUSE) {
@@ -755,13 +939,13 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(10,8,5,0.6)';
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     const px = VIEW_WIDTH / 2 - 300;
-    const py = 150;
+    const py = 120;
     ctx.fillStyle = '#f3e6c8';
-    roundRect(ctx, px, py, 600, 420, 14);
+    roundRect(ctx, px, py, 600, 500, 14);
     ctx.fill();
     ctx.strokeStyle = '#8a6a42';
     ctx.lineWidth = 3;
-    roundRect(ctx, px, py, 600, 420, 14);
+    roundRect(ctx, px, py, 600, 500, 14);
     ctx.stroke();
     ctx.fillStyle = '#3a2a14';
     ctx.font = 'bold 26px sans-serif';
@@ -772,22 +956,27 @@ export function createRenderer(canvas) {
       'Gather: click a tree, rock, berry bush or herb patch nearby.',
       'Attack: Space or click a wolf or boar. The axe is your friend.',
       'Craft: press C — torch, stone axe, cooked meat, bandages.',
-      'Build: press B — campfire, shelter, walls, spikes. Click to place.',
-      'Eat: press 3 for berries, 4 for cooked meat. Heal: press 5.',
+      'Build: press B — campfire, shelter, walls, spikes, workbench.',
+      'Workbench: unlocks the fishing rod, stone spear and warm cloak.',
+      'Fish: craft a rod, stand at the pond, press E — reel in on the bite!',
+      'Eat: press 3 for berries, 4 for cooked meat, 6 for fish, 7 for cooked fish.',
+      'Heal: press 5 for a bandage.',
       'Warmth: stand by the campfire at night or in the rain.',
       'Hunger: eat before it hits zero, or your health drains.',
       'Wolves hunt at night and fear firelight. Boars charge if cornered.',
+      'On night 2 the ALPHA WOLF hunts — bigger, faster, unafraid of fire.',
+      'Its pelt makes a warm cloak. Berry bushes regrow a day after picking.',
       'Crows circle overhead and peck at your berries — shoo them off.',
       'Goal: survive 3 days. Quests on the right track your progress.',
     ];
     ctx.font = '15px sans-serif';
     ctx.textAlign = 'left';
     for (let i = 0; i < lines.length; i += 1) {
-      ctx.fillText('•  ' + lines[i], px + 30, py + 84 + i * 28);
+      ctx.fillText('•  ' + lines[i], px + 30, py + 84 + i * 26);
     }
     ctx.textAlign = 'center';
     ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('Press H or Esc to close', VIEW_WIDTH / 2, py + 420 - 18);
+    ctx.fillText('Press H or Esc to close', VIEW_WIDTH / 2, py + 500 - 18);
     ctx.textAlign = 'left';
   }
 
@@ -801,7 +990,8 @@ export function createRenderer(canvas) {
     drawGround(camera, world);
     const drawables = [];
     for (const resource of world.state.resources) {
-      if (resource.alive) drawables.push({ y: resource.y, draw: () => drawResource(resource, camera, elapsed) });
+      // Picked berry bushes stay visible as sprouts while they regrow.
+      if (resource.alive || resource.regrowAt) drawables.push({ y: resource.y, draw: () => drawResource(resource, camera, elapsed) });
     }
     for (const building of world.state.buildings) {
       drawables.push({ y: building.y + 10, draw: () => drawBuilding(building, camera, elapsed) });
@@ -829,6 +1019,7 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
     drawGhost(game.crafting, camera);
+    drawFishing(game);
     drawLighting(game);
     drawRain(game);
     drawDial(game);

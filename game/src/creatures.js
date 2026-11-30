@@ -2,10 +2,11 @@
 // charge when provoked, and black crows that circle overhead and steal berries.
 // Each kind moves, looks and threatens differently, and each drops or teaches
 // something different.
-import { WOLF_HEALTH, WOLF_DAMAGE, WOLF_SPEED, BOAR_HEALTH, BOAR_DAMAGE, BOAR_SPEED, SPIKE_DAMAGE, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
+import { WOLF_HEALTH, WOLF_DAMAGE, WOLF_SPEED, ALPHA_WOLF_HEALTH, ALPHA_WOLF_DAMAGE, ALPHA_WOLF_SPEED, BOAR_HEALTH, BOAR_DAMAGE, BOAR_SPEED, SPIKE_DAMAGE, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
 import { makeSeededRandom, randomRange } from './random.js';
 
 export const CREATURE_WOLF = 'wolf';
+export const CREATURE_ALPHA = 'alpha';
 export const CREATURE_BOAR = 'boar';
 export const CREATURE_CROW = 'crow';
 
@@ -17,6 +18,7 @@ export function createCreatures() {
   function spawn(kind, x, y) {
     const base = { id: id++, kind, x, y, vx: 0, vy: 0, facing: 1, state: 'wander', stateTimer: 2 + random() * 3, attackCooldown: 0, hitFlash: 0, alive: true };
     if (kind === CREATURE_WOLF) { base.health = WOLF_HEALTH; base.maxHealth = WOLF_HEALTH; base.speed = WOLF_SPEED; base.radius = 22; }
+    if (kind === CREATURE_ALPHA) { base.health = ALPHA_WOLF_HEALTH; base.maxHealth = ALPHA_WOLF_HEALTH; base.speed = ALPHA_WOLF_SPEED; base.radius = 30; }
     if (kind === CREATURE_BOAR) { base.health = BOAR_HEALTH; base.maxHealth = BOAR_HEALTH; base.speed = BOAR_SPEED; base.radius = 26; }
     if (kind === CREATURE_CROW) { base.health = 10; base.maxHealth = 10; base.speed = 150; base.radius = 14; base.altitude = 60 + random() * 40; }
     creatures.push(base);
@@ -76,7 +78,8 @@ export function createCreatures() {
         continue;
       }
       const fireScares = creature.kind === CREATURE_WOLF && fireDistance < 150;
-      if (creature.kind === CREATURE_WOLF) {
+      if (creature.kind === CREATURE_WOLF || creature.kind === CREATURE_ALPHA) {
+        // The alpha never fears firelight — it keeps coming.
         if (night || distanceToPlayer < 420) creature.state = 'hunt';
         else if (creature.stateTimer <= 0) { creature.state = 'wander'; creature.stateTimer = 2 + random() * 3; }
       }
@@ -131,7 +134,7 @@ export function createCreatures() {
       }
       if (distanceToPlayer < creature.radius + 24 && creature.attackCooldown <= 0 && creature.state !== 'fly') {
         creature.attackCooldown = 1.1;
-        const damage = creature.kind === CREATURE_WOLF ? WOLF_DAMAGE : BOAR_DAMAGE;
+        const damage = creature.kind === CREATURE_WOLF ? WOLF_DAMAGE : creature.kind === CREATURE_ALPHA ? ALPHA_WOLF_DAMAGE : BOAR_DAMAGE;
         events.creatureAttack(creature, damage);
       }
     }
@@ -153,7 +156,7 @@ export function createCreatures() {
       return true;
     }
     if (creature.kind === CREATURE_BOAR) creature.state = 'charge';
-    if (creature.kind === CREATURE_WOLF) creature.state = 'hunt';
+    if (creature.kind === CREATURE_WOLF || creature.kind === CREATURE_ALPHA) creature.state = 'hunt';
     return false;
   }
 

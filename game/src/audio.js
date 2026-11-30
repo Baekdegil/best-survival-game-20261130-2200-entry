@@ -97,6 +97,8 @@ export function createAudio() {
     wolfBite() { noiseBurst(0.14, 0.5, 400); tone(160, 0.14, 'sawtooth', 0.3, 70); },
     boarSnort() { tone(140, 0.16, 'sawtooth', 0.3, 90); noiseBurst(0.12, 0.3, 300); },
     crowCaw() { tone(980, 0.09, 'square', 0.12, 700); tone(880, 0.09, 'square', 0.1, 620); },
+    splash() { noiseBurst(0.25, 0.4, 1200); tone(300, 0.2, 'sine', 0.2, 120); },
+    fishCatch() { tone(523, 0.1, 'sine', 0.3); tone(659, 0.1, 'sine', 0.3); tone(784, 0.2, 'sine', 0.3); noiseBurst(0.15, 0.3, 1500); },
     fireLit() { noiseBurst(0.5, 0.4, 600); tone(220, 0.4, 'triangle', 0.2, 440); },
     questDone() { tone(523, 0.12, 'sine', 0.3); tone(659, 0.12, 'sine', 0.3); tone(784, 0.22, 'sine', 0.3); },
     dayBreak() { tone(392, 0.3, 'sine', 0.22, 523); tone(523, 0.35, 'sine', 0.2, 659); },

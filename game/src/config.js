@@ -35,6 +35,17 @@ export const WOLF_SPAWN_NIGHT = 2;
 export const WOLF_HEALTH = 40;
 export const WOLF_DAMAGE = 8;
 export const WOLF_SPEED = 185;
+export const ALPHA_WOLF_HEALTH = 120;
+export const ALPHA_WOLF_DAMAGE = 16;
+export const ALPHA_WOLF_SPEED = 215;
+export const ALPHA_WOLF_NIGHT = 2;
+export const SPEAR_DAMAGE = 50;
+export const SPEAR_RANGE = 108;
+export const FISH_HUNGER = 22;
+export const COOKED_FISH_HUNGER = 40;
+export const BERRY_REGROW_SECONDS = 150;
+export const CLOAK_NIGHT_DRAIN_MULTIPLIER = 0.5;
+export const CLOAK_RAIN_DRAIN_MULTIPLIER = 0.6;
 export const BOAR_HEALTH = 60;
 export const BOAR_DAMAGE = 12;
 export const BOAR_SPEED = 120;
@@ -55,8 +66,13 @@ export const RECIPES = {
   shelter: { name: 'Lean-to Shelter', cost: { wood: 10 }, build: 'shelter', desc: 'Slow healing, keeps the rain off.' },
   wall: { name: 'Wooden Wall', cost: { wood: 4 }, build: 'wall', desc: 'Blocks wolves and boars.' },
   spikes: { name: 'Spike Trap', cost: { wood: 3, stone: 2 }, build: 'spikes', desc: 'Hurts creatures that step on it.' },
+  workbench: { name: 'Workbench', cost: { wood: 8, stone: 4 }, build: 'workbench', desc: 'Unlocks advanced recipes: rod, spear, cloak.' },
+  fishingRod: { name: 'Fishing Rod', cost: { wood: 2, herb: 2 }, needsWorkbench: true, desc: 'Fish the pond — press E at the water\'s edge.' },
+  stoneSpear: { name: 'Stone Spear', cost: { wood: 3, stone: 4 }, needsWorkbench: true, desc: 'Long reach, 50 damage. The alpha fears it.' },
+  warmCloak: { name: 'Warm Cloak', cost: { pelt: 1, herb: 2 }, needsWorkbench: true, desc: 'Alpha pelt cloak — halves night cold.' },
+  cookedFish: { name: 'Cooked Fish', cost: { fish: 1 }, needsFire: true, desc: 'Needs a campfire nearby. Restores 40 hunger.' },
 };
-export const RESOURCE_NAMES = { wood: 'Wood', stone: 'Stone', berry: 'Berries', herb: 'Herbs', meat: 'Raw Meat' };
+export const RESOURCE_NAMES = { wood: 'Wood', stone: 'Stone', berry: 'Berries', herb: 'Herbs', meat: 'Raw Meat', fish: 'Fish', pelt: 'Wolf Pelt' };
 export const QUESTS = [
   { id: 'wood5', text: 'Gather 5 wood' },
   { id: 'fire', text: 'Light your first campfire' },
@@ -64,4 +80,8 @@ export const QUESTS = [
   { id: 'cook', text: 'Cook a meal at the fire' },
   { id: 'wolf', text: 'Drive off a wolf' },
   { id: 'day3', text: 'Survive to day 3' },
+  { id: 'workbench', text: 'Build a workbench' },
+  { id: 'fish', text: 'Catch your first fish' },
+  { id: 'alpha', text: 'Slay the alpha wolf' },
+  { id: 'cloak', text: 'Craft the warm cloak' },
 ];

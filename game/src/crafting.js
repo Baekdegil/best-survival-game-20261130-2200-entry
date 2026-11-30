@@ -6,6 +6,13 @@ import { RECIPES } from './config.js';
 export function createCrafting(playerApi, world, audio) {
   const state = { open: false, tab: 'craft', selectedBuild: null, ghostX: 0, ghostY: 0, ghostValid: false, message: '' };
 
+  function nearWorkbench() {
+    for (const building of world.state.buildings) {
+      if (building.kind === 'workbench' && Math.hypot(building.x - playerApi.player.x, building.y - playerApi.player.y) <= 320) return true;
+    }
+    return false;
+  }
+
   function canCraft(key) {
     const recipe = RECIPES[key];
     if (!recipe) return false;
@@ -14,13 +21,25 @@ export function createCrafting(playerApi, world, audio) {
       const fire = world.nearestFire(playerApi.player.x, playerApi.player.y);
       if (fire === null || fire.distance > 260) return false;
     }
+    if (recipe.needsWorkbench && !nearWorkbench()) return false;
     return true;
   }
 
   function craft(key) {
     const recipe = RECIPES[key];
     if (!recipe) return false;
-    if (!canCraft(key)) { state.message = 'Not enough resources — gather more first.'; return false; }
+    if (!canCraft(key)) {
+      if (recipe.needsWorkbench && playerApi.hasResources(recipe.cost) && !nearWorkbench()) { state.message = 'That needs a workbench nearby — build one (B).'; return false; }
+      state.message = 'Not enough resources — gather more first.'; return false;
+    }
+    if (recipe.build) {
+      // Buildings pay on placement, not on selection — the cost is spent in
+      // placeSelected, so cancelling costs nothing.
+      state.selectedBuild = key;
+      state.tab = 'build';
+      state.message = `Placing ${recipe.name} — click the ground to build it.`;
+      return true;
+    }
     playerApi.spendResources(recipe.cost);
     if (key === 'torch') {
       playerApi.player.hasTorch = true;
@@ -29,17 +48,24 @@ export function createCrafting(playerApi, world, audio) {
     } else if (key === 'stoneAxe') {
       playerApi.player.hasAxe = true;
       state.message = 'Stone axe crafted — chops faster, hits harder.';
+    } else if (key === 'fishingRod') {
+      playerApi.player.hasRod = true;
+      state.message = 'Fishing rod crafted — head to the pond and press E.';
+    } else if (key === 'stoneSpear') {
+      playerApi.player.hasSpear = true;
+      state.message = 'Stone spear crafted — longer reach, 50 damage.';
+    } else if (key === 'warmCloak') {
+      playerApi.player.hasCloak = true;
+      state.message = 'Warm cloak crafted — the night cold bites half as hard.';
+    } else if (key === 'cookedFish') {
+      playerApi.addItem('cookedFish', 1);
+      state.message = 'Cooked fish — restores 40 hunger.';
     } else if (key === 'cookedMeat') {
       playerApi.addItem('cookedMeat', 1);
       state.message = 'Cooked meat — restores 34 hunger.';
     } else if (key === 'bandage') {
       playerApi.addItem('bandage', 1);
       state.message = 'Herbal bandage crafted — restores 30 health.';
-    } else if (recipe.build) {
-      state.selectedBuild = key;
-      state.tab = 'build';
-      state.message = `Placing ${recipe.name} — click the ground to build it.`;
-      return true;
     }
     playerApi.player.score += 10;
     audio.craft();

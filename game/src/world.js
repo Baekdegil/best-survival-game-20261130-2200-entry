@@ -22,6 +22,9 @@ export function createWorld() {
       let type = 'grass';
       if (n > 1.15) type = 'meadow';
       else if (n < -0.9) type = 'dry';
+      // The pine grove: a darker, denser corner in the south-east, where the
+      // pond sits at its edge and a rocky outcrop holds richer stone.
+      if (x * TILE > 1750 && y * TILE > 1050) type = 'pinegrove';
       row.push(type);
     }
     ground.push(row);
@@ -58,6 +61,22 @@ export function createWorld() {
     const radius = clearing.radius + 60 + random() * 90;
     resources.push({ id: id++, kind: KIND_TREE, x: clearing.x + Math.cos(angle) * radius, y: clearing.y + Math.sin(angle) * radius, hits: 0, alive: true, variant: Math.floor(random() * 3), sway: random() * Math.PI * 2, hitsLeft: 3 });
   }
+  // The pine grove: a dense stand of tall pines in the south-east corner,
+  // around the pond, so it reads as a different place from the open vale.
+  for (let i = 0; i < 18; i += 1) {
+    const x = randomRange(random, 1800, WORLD_WIDTH - 90);
+    const y = randomRange(random, 1100, WORLD_HEIGHT - 90);
+    if (!farFromPond(x, y, 20)) continue;
+    resources.push({ id: id++, kind: KIND_TREE, x, y, hits: 0, alive: true, variant: Math.floor(random() * 3), sway: random() * Math.PI * 2, hitsLeft: 3, pine: true });
+  }
+  // The rocky outcrop: five rich stone nodes in the grove that give an extra
+  // stone per mine, so the grove is worth the walk.
+  const outcrop = { x: 2380, y: 1560 };
+  for (let i = 0; i < 5; i += 1) {
+    const angle = (i / 5) * Math.PI * 2 + random() * 0.5;
+    const radius = 30 + random() * 70;
+    resources.push({ id: id++, kind: KIND_ROCK, x: outcrop.x + Math.cos(angle) * radius, y: outcrop.y + Math.sin(angle) * radius, hits: 0, alive: true, variant: Math.floor(random() * 3), sway: 0, hitsLeft: 5, rich: true });
+  }
   const state = {
     timeOfDay: START_TIME_OF_DAY,
     day: 1,
@@ -75,6 +94,7 @@ export function createWorld() {
     rows,
     pond,
     clearing,
+    outcrop,
     resources,
     campfireLit: false,
   };
@@ -151,6 +171,16 @@ export function createWorld() {
     }
     const crossedDawn = previous > 0.95 && state.timeOfDay < 0.1;
     updateWeather(dt);
+    // Berry bushes regrow a day after they are picked, so food stays
+    // renewable — a picked bush sprouts again instead of staying spent.
+    for (const resource of state.resources) {
+      if (!resource.alive && resource.regrowAt !== undefined && resource.regrowAt !== null && state.elapsed >= resource.regrowAt) {
+        resource.alive = true;
+        resource.regrowAt = null;
+        resource.hits = 0;
+        resource.amount = 3;
+      }
+    }
     for (let i = state.particles.length - 1; i >= 0; i -= 1) {
       const p = state.particles[i];
       p.x += p.vx * dt;

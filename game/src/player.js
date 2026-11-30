@@ -1,7 +1,7 @@
 // The survivor: movement, gathering, hunger, health, warmth and stamina, the
 // inventory and the hotbar. Every survival pressure in the game runs through
 // here — hunger drains, cold bites at night, and being fed and warm heals.
-import { PLAYER_SPEED, PLAYER_SPRINT_MULTIPLIER, PLAYER_RADIUS, GATHER_RANGE, ATTACK_RANGE, ATTACK_COOLDOWN, WOOD_PER_CHOP, STONE_PER_MINE, BERRIES_PER_PICK, HERBS_PER_PICK, HUNGER_DRAIN_PER_SECOND, HUNGER_SPRINT_MULTIPLIER, HEALTH_REGEN_PER_SECOND, WARMTH_NIGHT_DRAIN, WARMTH_RAIN_DRAIN, WARMTH_FIRE_GAIN, AXE_DAMAGE, AXE_DAMAGE_UPGRADED, MEAT_HUNGER, BERRY_HUNGER, BANDAGE_HEAL, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
+import { PLAYER_SPEED, PLAYER_SPRINT_MULTIPLIER, PLAYER_RADIUS, GATHER_RANGE, ATTACK_RANGE, ATTACK_COOLDOWN, WOOD_PER_CHOP, STONE_PER_MINE, BERRIES_PER_PICK, HERBS_PER_PICK, HUNGER_DRAIN_PER_SECOND, HUNGER_SPRINT_MULTIPLIER, HEALTH_REGEN_PER_SECOND, WARMTH_NIGHT_DRAIN, WARMTH_RAIN_DRAIN, WARMTH_FIRE_GAIN, AXE_DAMAGE, AXE_DAMAGE_UPGRADED, SPEAR_DAMAGE, SPEAR_RANGE, MEAT_HUNGER, BERRY_HUNGER, FISH_HUNGER, COOKED_FISH_HUNGER, BERRY_REGROW_SECONDS, CLOAK_NIGHT_DRAIN_MULTIPLIER, CLOAK_RAIN_DRAIN_MULTIPLIER, BANDAGE_HEAL, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
 import { KIND_TREE, KIND_ROCK, KIND_BERRY, KIND_HERB } from './world.js';
 
 export function createPlayer(world) {
@@ -16,11 +16,15 @@ export function createPlayer(world) {
     hunger: 100,
     warmth: 100,
     stamina: 100,
-    inventory: { wood: 0, stone: 0, berry: 0, herb: 0, meat: 0 },
+    inventory: { wood: 0, stone: 0, berry: 0, herb: 0, meat: 0, fish: 0, pelt: 0 },
     hasAxe: false,
     hasTorch: false,
+    hasRod: false,
+    hasSpear: false,
+    hasCloak: false,
     torchLit: false,
     cookedMeat: 0,
+    cookedFish: 0,
     bandages: 0,
     hotbar: 0,
     attackCooldown: 0,
@@ -28,6 +32,8 @@ export function createPlayer(world) {
     swingTimer: 0,
     gatherTarget: null,
     woodGathered: 0,
+    fishCaught: 0,
+    alphaSlain: 0,
     score: 0,
     kills: 0,
     wolvesDrivenOff: 0,
@@ -35,6 +41,7 @@ export function createPlayer(world) {
 
   function addItem(kind, amount) {
     if (kind === 'cookedMeat') { player.cookedMeat += amount; return; }
+    if (kind === 'cookedFish') { player.cookedFish += amount; return; }
     if (kind === 'bandage') { player.bandages += amount; return; }
     player.inventory[kind] = (player.inventory[kind] || 0) + amount;
   }
@@ -65,17 +72,21 @@ export function createPlayer(world) {
       worldRef.burst(resource.x, resource.y - 20, '#c98f4e', 6);
       if (resource.hits >= 3) { resource.alive = false; worldRef.burst(resource.x, resource.y - 30, '#7ec850', 14); }
     } else if (resource.kind === KIND_ROCK) {
-      addItem('stone', STONE_PER_MINE);
+      // Rich outcrop nodes give one extra stone per mine.
+      const perMine = resource.rich ? STONE_PER_MINE + 1 : STONE_PER_MINE;
+      addItem('stone', perMine);
       player.score += 2;
-      worldRef.addFloat(resource.x, resource.y - 30, `+${STONE_PER_MINE} stone`, '#cfd6dd');
+      worldRef.addFloat(resource.x, resource.y - 30, `+${perMine} stone${resource.rich ? ' (rich)' : ''}`, '#cfd6dd');
       worldRef.burst(resource.x, resource.y - 10, '#9aa5ad', 6);
-      if (resource.hits >= 3) { resource.alive = false; worldRef.burst(resource.x, resource.y - 10, '#8b98a1', 12); }
+      if (resource.hits >= (resource.hitsLeft || 3)) { resource.alive = false; worldRef.burst(resource.x, resource.y - 10, '#8b98a1', 12); }
     } else if (resource.kind === KIND_BERRY) {
       addItem('berry', BERRIES_PER_PICK);
       player.score += 3;
       worldRef.addFloat(resource.x, resource.y - 24, `+${BERRIES_PER_PICK} berries`, '#ff7a9e');
       worldRef.burst(resource.x, resource.y - 10, '#e5486f', 8);
+      // The bush is spent for now — it sprouts again a day later.
       resource.alive = false;
+      resource.regrowAt = worldRef.state.elapsed + BERRY_REGROW_SECONDS;
     } else if (resource.kind === KIND_HERB) {
       addItem('herb', HERBS_PER_PICK);
       player.score += 3;
@@ -95,13 +106,15 @@ export function createPlayer(world) {
     player.attackCooldown = ATTACK_COOLDOWN;
     player.swingTimer = 0.3;
     audio.swing();
-    const damage = player.hasAxe ? AXE_DAMAGE_UPGRADED : AXE_DAMAGE;
+    // The stone spear out-ranges and out-hits the axe.
+    const damage = player.hasSpear ? SPEAR_DAMAGE : player.hasAxe ? AXE_DAMAGE_UPGRADED : AXE_DAMAGE;
+    const range = player.hasSpear ? SPEAR_RANGE : ATTACK_RANGE;
     let best = null;
     let bestDistance = Infinity;
     for (const creature of creatures.creatures) {
       if (!creature.alive || creature.kind === 'crow') continue;
       const distance = Math.hypot(creature.x - player.x, creature.y - player.y);
-      if (distance < ATTACK_RANGE + creature.radius && distance < bestDistance) { bestDistance = distance; best = creature; }
+      if (distance < range + creature.radius && distance < bestDistance) { bestDistance = distance; best = creature; }
     }
     if (best === null) return null;
     audio.hit();
@@ -110,6 +123,7 @@ export function createPlayer(world) {
       player.kills += 1;
       player.score += 25;
       if (best.kind === 'wolf') { player.wolvesDrivenOff += 1; }
+      if (best.kind === 'alpha') { player.alphaSlain += 1; player.score += 50; addItem('pelt', 1); }
       if (best.kind === 'boar') { addItem('meat', 2); }
     }
     return best;
@@ -125,6 +139,21 @@ export function createPlayer(world) {
     if (player.cookedMeat <= 0) return false;
     player.cookedMeat -= 1;
     player.hunger = Math.min(100, player.hunger + MEAT_HUNGER);
+    player.health = Math.min(player.maxHealth, player.health + 6);
+    audio.eat();
+    return true;
+  }
+  function eatFish(audio) {
+    if (player.inventory.fish <= 0) return false;
+    player.inventory.fish -= 1;
+    player.hunger = Math.min(100, player.hunger + FISH_HUNGER);
+    audio.eat();
+    return true;
+  }
+  function eatCookedFish(audio) {
+    if (player.cookedFish <= 0) return false;
+    player.cookedFish -= 1;
+    player.hunger = Math.min(100, player.hunger + COOKED_FISH_HUNGER);
     player.health = Math.min(player.maxHealth, player.health + 6);
     audio.eat();
     return true;
@@ -168,8 +197,11 @@ export function createPlayer(world) {
     const nearFire = fire !== null && fire.distance < 240;
     const nearShelter = worldRef.buildingAt(player.x, player.y, 170) !== null;
     const night = worldRef.isNight();
-    if (night && !nearFire) player.warmth = Math.max(0, player.warmth - WARMTH_NIGHT_DRAIN * dt);
-    else if (worldRef.state.weather === 'rain' && !nearFire && !nearShelter) player.warmth = Math.max(0, player.warmth - WARMTH_RAIN_DRAIN * dt);
+    // The warm cloak halves how fast the night and the rain steal warmth.
+    const nightDrain = WARMTH_NIGHT_DRAIN * (player.hasCloak ? CLOAK_NIGHT_DRAIN_MULTIPLIER : 1);
+    const rainDrain = WARMTH_RAIN_DRAIN * (player.hasCloak ? CLOAK_RAIN_DRAIN_MULTIPLIER : 1);
+    if (night && !nearFire) player.warmth = Math.max(0, player.warmth - nightDrain * dt);
+    else if (worldRef.state.weather === 'rain' && !nearFire && !nearShelter) player.warmth = Math.max(0, player.warmth - rainDrain * dt);
     else if (nearFire) player.warmth = Math.min(100, player.warmth + WARMTH_FIRE_GAIN * dt);
     else if (!night) player.warmth = Math.min(100, player.warmth + 2 * dt);
     if (player.hunger <= 0) player.health -= 2.2 * dt;
@@ -185,6 +217,6 @@ export function createPlayer(world) {
   }
   return {
     player, addItem, hasResources, spendResources, gatherNearest, attackNearest,
-    eatBerries, eatCookedMeat, useBandage, step,
+    eatBerries, eatCookedMeat, eatFish, eatCookedFish, useBandage, step,
   };
 }
