@@ -1,0 +1,190 @@
+// The survivor: movement, gathering, hunger, health, warmth and stamina, the
+// inventory and the hotbar. Every survival pressure in the game runs through
+// here — hunger drains, cold bites at night, and being fed and warm heals.
+import { PLAYER_SPEED, PLAYER_SPRINT_MULTIPLIER, PLAYER_RADIUS, GATHER_RANGE, ATTACK_RANGE, ATTACK_COOLDOWN, WOOD_PER_CHOP, STONE_PER_MINE, BERRIES_PER_PICK, HERBS_PER_PICK, HUNGER_DRAIN_PER_SECOND, HUNGER_SPRINT_MULTIPLIER, HEALTH_REGEN_PER_SECOND, WARMTH_NIGHT_DRAIN, WARMTH_RAIN_DRAIN, WARMTH_FIRE_GAIN, AXE_DAMAGE, AXE_DAMAGE_UPGRADED, MEAT_HUNGER, BERRY_HUNGER, BANDAGE_HEAL, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
+import { KIND_TREE, KIND_ROCK, KIND_BERRY, KIND_HERB } from './world.js';
+
+export function createPlayer(world) {
+  const player = {
+    x: world.state.clearing.x,
+    y: world.state.clearing.y + 40,
+    facing: 1,
+    moving: false,
+    sprinting: false,
+    health: 100,
+    maxHealth: 100,
+    hunger: 100,
+    warmth: 100,
+    stamina: 100,
+    inventory: { wood: 0, stone: 0, berry: 0, herb: 0, meat: 0 },
+    hasAxe: false,
+    hasTorch: false,
+    torchLit: false,
+    cookedMeat: 0,
+    bandages: 0,
+    hotbar: 0,
+    attackCooldown: 0,
+    gatherCooldown: 0,
+    swingTimer: 0,
+    gatherTarget: null,
+    woodGathered: 0,
+    score: 0,
+    kills: 0,
+    wolvesDrivenOff: 0,
+  };
+
+  function addItem(kind, amount) {
+    if (kind === 'cookedMeat') { player.cookedMeat += amount; return; }
+    if (kind === 'bandage') { player.bandages += amount; return; }
+    player.inventory[kind] = (player.inventory[kind] || 0) + amount;
+  }
+  function hasResources(cost) {
+    for (const key of Object.keys(cost)) {
+      if ((player.inventory[key] || 0) < cost[key]) return false;
+    }
+    return true;
+  }
+  function spendResources(cost) {
+    for (const key of Object.keys(cost)) player.inventory[key] -= cost[key];
+  }
+  function gatherNearest(worldRef, audio) {
+    const found = worldRef.resourceAt(player.x, player.y, GATHER_RANGE + 30);
+    if (found === null) return null;
+    const resource = found.resource;
+    if (player.gatherCooldown > 0) return resource;
+    player.gatherCooldown = 0.34;
+    player.swingTimer = 0.3;
+    player.gatherTarget = resource;
+    audio.chop();
+    resource.hits += 1;
+    if (resource.kind === KIND_TREE) {
+      addItem('wood', WOOD_PER_CHOP);
+      player.woodGathered += WOOD_PER_CHOP;
+      player.score += 2;
+      worldRef.addFloat(resource.x, resource.y - 30, `+${WOOD_PER_CHOP} wood`, '#ffd27a');
+      worldRef.burst(resource.x, resource.y - 20, '#c98f4e', 6);
+      if (resource.hits >= 3) { resource.alive = false; worldRef.burst(resource.x, resource.y - 30, '#7ec850', 14); }
+    } else if (resource.kind === KIND_ROCK) {
+      addItem('stone', STONE_PER_MINE);
+      player.score += 2;
+      worldRef.addFloat(resource.x, resource.y - 30, `+${STONE_PER_MINE} stone`, '#cfd6dd');
+      worldRef.burst(resource.x, resource.y - 10, '#9aa5ad', 6);
+      if (resource.hits >= 3) { resource.alive = false; worldRef.burst(resource.x, resource.y - 10, '#8b98a1', 12); }
+    } else if (resource.kind === KIND_BERRY) {
+      addItem('berry', BERRIES_PER_PICK);
+      player.score += 3;
+      worldRef.addFloat(resource.x, resource.y - 24, `+${BERRIES_PER_PICK} berries`, '#ff7a9e');
+      worldRef.burst(resource.x, resource.y - 10, '#e5486f', 8);
+      resource.alive = false;
+    } else if (resource.kind === KIND_HERB) {
+      addItem('herb', HERBS_PER_PICK);
+      player.score += 3;
+      worldRef.addFloat(resource.x, resource.y - 24, `+${HERBS_PER_PICK} herbs`, '#9fe870');
+      worldRef.burst(resource.x, resource.y - 10, '#5da83c', 8);
+      resource.alive = false;
+    } else {
+      addItem('berry', 1);
+      worldRef.addFloat(resource.x, resource.y - 24, '+1 flower', '#ffb3d9');
+      resource.alive = false;
+    }
+    audio.pickup();
+    return resource;
+  }
+  function attackNearest(creatures, audio) {
+    if (player.attackCooldown > 0) return null;
+    player.attackCooldown = ATTACK_COOLDOWN;
+    player.swingTimer = 0.3;
+    audio.swing();
+    const damage = player.hasAxe ? AXE_DAMAGE_UPGRADED : AXE_DAMAGE;
+    let best = null;
+    let bestDistance = Infinity;
+    for (const creature of creatures.creatures) {
+      if (!creature.alive || creature.kind === 'crow') continue;
+      const distance = Math.hypot(creature.x - player.x, creature.y - player.y);
+      if (distance < ATTACK_RANGE + creature.radius && distance < bestDistance) { bestDistance = distance; best = creature; }
+    }
+    if (best === null) return null;
+    audio.hit();
+    const killed = creatures.damageCreature(best, damage, player.x, player.y);
+    if (killed) {
+      player.kills += 1;
+      player.score += 25;
+      if (best.kind === 'wolf') { player.wolvesDrivenOff += 1; }
+      if (best.kind === 'boar') { addItem('meat', 2); }
+    }
+    return best;
+  }
+  function eatBerries(audio) {
+    if (player.inventory.berry <= 0) return false;
+    player.inventory.berry -= 1;
+    player.hunger = Math.min(100, player.hunger + BERRY_HUNGER);
+    audio.eat();
+    return true;
+  }
+  function eatCookedMeat(audio) {
+    if (player.cookedMeat <= 0) return false;
+    player.cookedMeat -= 1;
+    player.hunger = Math.min(100, player.hunger + MEAT_HUNGER);
+    player.health = Math.min(player.maxHealth, player.health + 6);
+    audio.eat();
+    return true;
+  }
+  function useBandage(audio) {
+    if (player.bandages <= 0) return false;
+    player.bandages -= 1;
+    player.health = Math.min(player.maxHealth, player.health + BANDAGE_HEAL);
+    audio.heal();
+    return true;
+  }
+  function step(dt, move, worldRef, creatures, audio) {
+    player.attackCooldown = Math.max(0, player.attackCooldown - dt);
+    player.gatherCooldown = Math.max(0, player.gatherCooldown - dt);
+    player.swingTimer = Math.max(0, player.swingTimer - dt);
+    const sprinting = (move.x !== 0 || move.y !== 0) && player.stamina > 5;
+    player.sprinting = sprinting;
+    const speed = PLAYER_SPEED * (sprinting ? PLAYER_SPRINT_MULTIPLIER : 1);
+    player.x += move.x * speed * dt;
+    player.y += move.y * speed * dt;
+    player.x = Math.max(30, Math.min(WORLD_WIDTH - 30, player.x));
+    player.y = Math.max(30, Math.min(WORLD_HEIGHT - 30, player.y));
+    player.moving = move.x !== 0 || move.y !== 0;
+    if (move.x !== 0) player.facing = move.x > 0 ? 1 : -1;
+    // Walls block the player.
+    for (const building of worldRef.state.buildings) {
+      if (building.kind !== 'wall') continue;
+      const dx = player.x - building.x;
+      const dy = player.y - building.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < PLAYER_RADIUS + 26 && distance > 0.01) {
+        player.x = building.x + (dx / distance) * (PLAYER_RADIUS + 26);
+        player.y = building.y + (dy / distance) * (PLAYER_RADIUS + 26);
+      }
+    }
+    if (sprinting) player.stamina = Math.max(0, player.stamina - 14 * dt);
+    else player.stamina = Math.min(100, player.stamina + 9 * dt);
+    const hungerRate = HUNGER_DRAIN_PER_SECOND * (sprinting ? HUNGER_SPRINT_MULTIPLIER : 1);
+    player.hunger = Math.max(0, player.hunger - hungerRate * dt);
+    const fire = worldRef.nearestFire(player.x, player.y);
+    const nearFire = fire !== null && fire.distance < 240;
+    const nearShelter = worldRef.buildingAt(player.x, player.y, 170) !== null;
+    const night = worldRef.isNight();
+    if (night && !nearFire) player.warmth = Math.max(0, player.warmth - WARMTH_NIGHT_DRAIN * dt);
+    else if (worldRef.state.weather === 'rain' && !nearFire && !nearShelter) player.warmth = Math.max(0, player.warmth - WARMTH_RAIN_DRAIN * dt);
+    else if (nearFire) player.warmth = Math.min(100, player.warmth + WARMTH_FIRE_GAIN * dt);
+    else if (!night) player.warmth = Math.min(100, player.warmth + 2 * dt);
+    if (player.hunger <= 0) player.health -= 2.2 * dt;
+    if (player.warmth <= 0) player.health -= 3 * dt;
+    if (player.hunger > 55 && player.warmth > 40 && player.health > 0 && player.health < player.maxHealth) {
+      player.health = Math.min(player.maxHealth, player.health + HEALTH_REGEN_PER_SECOND * dt * (nearShelter ? 1.8 : 1));
+    }
+    player.health = Math.max(0, player.health);
+    if (player.torchLit) audio.setFireLevel(0.2);
+    else if (nearFire) audio.setFireLevel(Math.max(0, 1 - fire.distance / 320));
+    else audio.setFireLevel(0);
+    return { nearFire, nearShelter, night };
+  }
+  return {
+    player, addItem, hasResources, spendResources, gatherNearest, attackNearest,
+    eatBerries, eatCookedMeat, useBandage, step,
+  };
+}

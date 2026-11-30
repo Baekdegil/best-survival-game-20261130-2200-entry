@@ -1,0 +1,273 @@
+// Emberfall Vale — the game loop. Wires input, world, creatures, player,
+// crafting and rendering together, runs the day/night clock, the quests, the
+// night wolf spawns and the screen flow (title, play, pause, game over).
+import { VIEW_WIDTH, VIEW_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT, GAME_TITLE, QUESTS, RECIPES } from './config.js';
+import { createWorld } from './world.js';
+import { createCreatures } from './creatures.js';
+import { createPlayer } from './player.js';
+import { createCrafting } from './crafting.js';
+import { createAudio } from './audio.js';
+import { createInput } from './input.js';
+import { createRenderer, SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_OVER } from './render.js';
+
+const canvas = document.getElementById('game');
+canvas.width = VIEW_WIDTH;
+canvas.height = VIEW_HEIGHT;
+const params = new URLSearchParams(window.location.search);
+const shotName = params.get('shot');
+const audio = createAudio();
+const input = createInput(canvas);
+const renderer = createRenderer(canvas);
+
+window.addEventListener('error', (event) => {
+  const err = document.getElementById('err');
+  if (err) err.textContent = `ERROR: ${event.message} at ${event.filename}:${event.lineno}`;
+  document.title = `ERROR: ${event.message}`;
+});
+
+function createGame() {
+  const world = createWorld();
+  const creatures = createCreatures();
+  creatures.seedHerd();
+  const playerApi = createPlayer(world);
+  const crafting = createCrafting(playerApi, world, audio);
+  const game = {
+    world,
+    creatures,
+    playerApi,
+    player: playerApi.player,
+    crafting,
+    camera: { x: 0, y: 0 },
+    messages: [],
+    quests: QUESTS.map((quest) => ({ ...quest, done: false })),
+    screen: SCREEN_TITLE,
+    showHelp: false,
+    nightSpawnedDay: 0,
+    cookedOnce: false,
+    over: false,
+    addMessage(text) {
+      game.messages.push({ text, life: 6 });
+      if (game.messages.length > 4) game.messages.shift();
+    },
+    completeQuest(id, text) {
+      const quest = game.quests.find((q) => q.id === id);
+      if (quest && !quest.done) {
+        quest.done = true;
+        game.player.score += 20;
+        game.addMessage(`Quest done: ${text}`);
+        audio.questDone();
+      }
+    },
+  };
+  return game;
+}
+
+let game = createGame();
+
+function updateCamera() {
+  game.camera.x = Math.max(0, Math.min(WORLD_WIDTH - VIEW_WIDTH, game.player.x - VIEW_WIDTH / 2));
+  game.camera.y = Math.max(0, Math.min(WORLD_HEIGHT - VIEW_HEIGHT, game.player.y - VIEW_HEIGHT / 2));
+}
+
+function checkQuests() {
+  const p = game.player;
+  if (p.woodGathered >= 5) game.completeQuest('wood5', 'Gather 5 wood');
+  if (game.world.state.buildings.some((b) => b.kind === 'campfire')) game.completeQuest('fire', 'Light your first campfire');
+  if (game.world.state.buildings.some((b) => b.kind === 'shelter') && game.world.state.day <= 2) game.completeQuest('shelter', 'Build a shelter before night 2');
+  if (game.cookedOnce) game.completeQuest('cook', 'Cook a meal at the fire');
+  if (p.wolvesDrivenOff >= 1) game.completeQuest('wolf', 'Drive off a wolf');
+  if (game.world.state.day >= 3) game.completeQuest('day3', 'Survive to day 3');
+}
+
+function useHotbar(slot) {
+  const p = game.player;
+  p.hotbar = slot;
+  if (slot === 2) {
+    if (game.playerApi.eatBerries(audio)) game.addMessage('Ate berries (+12 hunger).');
+    else game.addMessage('No berries — pick a berry bush.');
+  } else if (slot === 3) {
+    if (game.playerApi.eatCookedMeat(audio)) game.addMessage('Ate cooked meat (+34 hunger).');
+    else game.addMessage('No cooked meat — cook raw meat at a campfire.');
+  } else if (slot === 4) {
+    if (game.playerApi.useBandage(audio)) game.addMessage('Bandage applied (+30 health).');
+    else game.addMessage('No bandages — craft one from 2 herbs (C).');
+  } else if (slot === 1) {
+    if (p.hasTorch) {
+      p.torchLit = !p.torchLit;
+      game.addMessage(p.torchLit ? 'Torch lit.' : 'Torch put out.');
+    } else game.addMessage('No torch yet — craft one (C).');
+  }
+}
+
+function craftMenuClick(mouseX, mouseY) {
+  const panelW = 560;
+  const panelH = 440;
+  const px = VIEW_WIDTH / 2 - panelW / 2;
+  const py = VIEW_HEIGHT / 2 - panelH / 2;
+  const keys = Object.keys(RECIPES);
+  for (let i = 0; i < keys.length; i += 1) {
+    const y = py + 84 + i * 40;
+    if (mouseX >= px + 24 && mouseX <= px + panelW - 24 && mouseY >= y && mouseY <= y + 34) {
+      const key = keys[i];
+      const before = game.cookedOnce;
+      const ok = game.crafting.craft(key);
+      if (key === 'cookedMeat' && ok) game.cookedOnce = true;
+      if (ok) game.addMessage(game.crafting.state.message);
+      else game.addMessage(game.crafting.state.message || 'Cannot craft that.');
+      if (!before && game.cookedOnce) checkQuests();
+      return true;
+    }
+  }
+  return false;
+}
+
+function stepGame(dt) {
+  const clock = game.world.step(dt);
+  if (clock.crossedDawn) {
+    game.addMessage(`Day ${game.world.state.day} breaks over the vale.`);
+    audio.dayBreak();
+  }
+  const move = input.moveVector();
+  const status = game.playerApi.step(dt, move, game.world, game.creatures, audio);
+  game.creatures.step(dt, game.player, game.world, {
+    crowCaw() { audio.crowCaw(); },
+    spikeHit(creature) { game.world.addFloat(creature.x, creature.y - 30, 'Spikes!', '#e5484d'); audio.hit(); },
+    creatureDown(creature) {
+      game.player.score += 25;
+      if (creature.kind === 'wolf') game.player.wolvesDrivenOff += 1;
+      if (creature.kind === 'boar') game.playerApi.addItem('meat', 2);
+      game.world.addFloat(creature.x, creature.y - 30, creature.kind === 'boar' ? '+2 meat' : 'Wolf driven off!', '#ffd94d');
+    },
+    creatureAttack(creature, damage) {
+      game.player.health = Math.max(0, game.player.health - damage);
+      game.world.burst(game.player.x, game.player.y - 10, '#d94f4f', 8);
+      audio.wolfBite();
+      game.addMessage(creature.kind === 'wolf' ? 'A wolf bites you!' : 'The boar charges you!');
+    },
+  });
+  if (game.world.isNight() && game.nightSpawnedDay !== game.world.state.day) {
+    game.nightSpawnedDay = game.world.state.day;
+    game.creatures.spawnNightWolves(game.world.state.day, game.player.x, game.player.y);
+    game.addMessage('Howls in the dark — wolves are hunting!');
+    audio.wolfHowl();
+  }
+  for (let i = game.messages.length - 1; i >= 0; i -= 1) {
+    game.messages[i].life -= dt;
+    if (game.messages[i].life <= 0) game.messages.splice(i, 1);
+  }
+  checkQuests();
+  if (game.player.health <= 0 && !game.over) {
+    game.over = true;
+    game.screen = SCREEN_OVER;
+    audio.gameOver();
+    audio.setFireLevel(0);
+  }
+  updateCamera();
+}
+
+function handleKeys() {
+  if (input.wasPressed('Enter')) {
+    audio.unlock();
+    if (game.screen === SCREEN_TITLE) { game.screen = SCREEN_PLAY; game.addMessage('Survive 3 days. Gather wood, light a fire before dark.'); }
+    else if (game.screen === SCREEN_OVER) { game = createGame(); game.screen = SCREEN_PLAY; }
+  }
+  if (input.wasPressed('Escape')) {
+    if (game.showHelp) game.showHelp = false;
+    else if (game.crafting.state.open) { game.crafting.state.open = false; game.crafting.state.selectedBuild = null; }
+    else if (game.screen === SCREEN_PLAY) game.screen = SCREEN_PAUSE;
+    else if (game.screen === SCREEN_PAUSE) game.screen = SCREEN_PLAY;
+  }
+  if (input.wasPressed('KeyH') && game.screen === SCREEN_PLAY) game.showHelp = !game.showHelp;
+  if (input.wasPressed('KeyM')) { const muted = audio.toggleMute(); game.addMessage(muted ? 'Sound muted.' : 'Sound on.'); }
+  if (game.screen === SCREEN_OVER && input.wasPressed('KeyR')) { game = createGame(); game.screen = SCREEN_PLAY; }
+  if (game.screen !== SCREEN_PLAY || game.showHelp) return;
+  if (input.wasPressed('KeyC')) {
+    game.crafting.state.open = !game.crafting.state.open;
+    game.crafting.state.tab = 'craft';
+    if (!game.crafting.state.open) game.crafting.state.selectedBuild = null;
+    audio.unlock();
+  }
+  if (input.wasPressed('KeyB')) {
+    game.crafting.state.open = !game.crafting.state.open;
+    game.crafting.state.tab = 'build';
+    game.crafting.state.selectedBuild = 'campfire';
+    audio.unlock();
+  }
+  if (input.wasPressed('KeyE')) {
+    const gathered = game.playerApi.gatherNearest(game.world, audio);
+    if (gathered === null) {
+      const attacked = game.playerApi.attackNearest(game.creatures, audio);
+      if (attacked === null) game.addMessage('Nothing to gather here — move closer to a tree, rock or bush.');
+    }
+  }
+  if (input.wasPressed('Space')) game.playerApi.attackNearest(game.creatures, audio);
+  const digits = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
+  for (let i = 0; i < digits.length; i += 1) {
+    if (input.wasPressed(digits[i])) useHotbar(i);
+  }
+}
+
+function handleMouse() {
+  const mouseWorldX = input.mouse.x + game.camera.x;
+  const mouseWorldY = input.mouse.y + game.camera.y;
+  input.mouse.worldX = mouseWorldX;
+  input.mouse.worldY = mouseWorldY;
+  game.crafting.updateGhost(mouseWorldX, mouseWorldY);
+  if (game.screen === SCREEN_TITLE) {
+    if (input.consumeClick()) { audio.unlock(); game.screen = SCREEN_PLAY; game.addMessage('Survive 3 days. Gather wood, light a fire before dark.'); }
+    input.consumeRightClick();
+    return;
+  }
+  if (game.screen !== SCREEN_PLAY) { input.consumeClick(); input.consumeRightClick(); return; }
+  if (game.crafting.state.open) {
+    if (input.consumeClick()) craftMenuClick(input.mouse.x, input.mouse.y);
+    input.consumeRightClick();
+    return;
+  }
+  if (game.crafting.state.selectedBuild !== null) {
+    if (input.consumeClick()) {
+      if (game.crafting.placeSelected(mouseWorldX, mouseWorldY)) game.addMessage(game.crafting.state.message);
+      else game.addMessage(game.crafting.state.message);
+    }
+    if (input.consumeRightClick()) game.crafting.state.selectedBuild = null;
+    return;
+  }
+  if (input.consumeClick()) {
+    audio.unlock();
+    const attacked = game.playerApi.attackNearest(game.creatures, audio);
+    if (attacked === null) game.playerApi.gatherNearest(game.world, audio);
+  }
+  input.consumeRightClick();
+}
+
+let lastTime = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  handleKeys();
+  handleMouse();
+  if (game.screen === SCREEN_PLAY && !game.showHelp && !game.crafting.state.open) stepGame(dt);
+  else if (game.screen === SCREEN_PLAY && game.crafting.state.open) {
+    // The world keeps turning while you craft — night does not wait.
+    game.world.step(dt);
+    updateCamera();
+  }
+  renderer.render(game, game.screen);
+  input.endFrame();
+  requestAnimationFrame(frame);
+}
+
+// Deterministic screenshot staging is in shots.js; import it lazily so the
+// live game never pays for it.
+if (shotName) {
+  import('./shots.js').then(({ stageShot }) => {
+    game.screen = SCREEN_PLAY;
+    stageShot(shotName, game, { stepGame, updateCamera, checkQuests });
+    updateCamera();
+    renderer.render(game, SCREEN_PLAY);
+    document.title = `${GAME_TITLE} — shot ${shotName}`;
+  });
+} else {
+  updateCamera();
+  requestAnimationFrame(frame);
+}

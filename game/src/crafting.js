@@ -1,0 +1,81 @@
+// Crafting and building: recipes turn gathered wood, stone, berries and herbs
+// into the things that answer the night — fire, light, walls, food, medicine.
+// Building places a ghost on the grid with the mouse and spends the cost.
+import { RECIPES } from './config.js';
+
+export function createCrafting(playerApi, world, audio) {
+  const state = { open: false, tab: 'craft', selectedBuild: null, ghostX: 0, ghostY: 0, ghostValid: false, message: '' };
+
+  function canCraft(key) {
+    const recipe = RECIPES[key];
+    if (!recipe) return false;
+    if (!playerApi.hasResources(recipe.cost)) return false;
+    if (recipe.needsFire) {
+      const fire = world.nearestFire(playerApi.player.x, playerApi.player.y);
+      if (fire === null || fire.distance > 260) return false;
+    }
+    return true;
+  }
+
+  function craft(key) {
+    const recipe = RECIPES[key];
+    if (!recipe) return false;
+    if (!canCraft(key)) { state.message = 'Not enough resources — gather more first.'; return false; }
+    playerApi.spendResources(recipe.cost);
+    if (key === 'torch') {
+      playerApi.player.hasTorch = true;
+      playerApi.player.torchLit = true;
+      state.message = 'Torch lit — it follows you into the dark.';
+    } else if (key === 'stoneAxe') {
+      playerApi.player.hasAxe = true;
+      state.message = 'Stone axe crafted — chops faster, hits harder.';
+    } else if (key === 'cookedMeat') {
+      playerApi.addItem('cookedMeat', 1);
+      state.message = 'Cooked meat — restores 34 hunger.';
+    } else if (key === 'bandage') {
+      playerApi.addItem('bandage', 1);
+      state.message = 'Herbal bandage crafted — restores 30 health.';
+    } else if (recipe.build) {
+      state.selectedBuild = key;
+      state.tab = 'build';
+      state.message = `Placing ${recipe.name} — click the ground to build it.`;
+      return true;
+    }
+    playerApi.player.score += 10;
+    audio.craft();
+    return true;
+  }
+
+  function placeSelected(mouseWorldX, mouseWorldY) {
+    const key = state.selectedBuild;
+    if (key === null) return false;
+    const recipe = RECIPES[key];
+    if (!recipe || !recipe.build) return false;
+    if (!canCraft(key)) { state.message = 'Not enough resources for that.'; state.selectedBuild = null; return false; }
+    const gx = Math.round(mouseWorldX / 48) * 48;
+    const gy = Math.round(mouseWorldY / 48) * 48;
+    if (world.buildingAt(gx, gy, 60) !== null) { state.message = 'Too close to another building.'; return false; }
+    const distance = Math.hypot(gx - playerApi.player.x, gy - playerApi.player.y);
+    if (distance > 320) { state.message = 'Too far away — build closer to yourself.'; return false; }
+    playerApi.spendResources(recipe.cost);
+    world.addBuilding(recipe.build, gx, gy);
+    playerApi.player.score += 15;
+    audio.build();
+    state.message = `${recipe.name} built!`;
+    if (recipe.build === 'campfire') world.state.campfireLit = true;
+    state.selectedBuild = null;
+    return true;
+  }
+
+  function updateGhost(mouseWorldX, mouseWorldY) {
+    if (state.selectedBuild === null) { state.ghostValid = false; return; }
+    const gx = Math.round(mouseWorldX / 48) * 48;
+    const gy = Math.round(mouseWorldY / 48) * 48;
+    state.ghostX = gx;
+    state.ghostY = gy;
+    const distance = Math.hypot(gx - playerApi.player.x, gy - playerApi.player.y);
+    state.ghostValid = distance <= 320 && world.buildingAt(gx, gy, 60) === null && canCraft(state.selectedBuild);
+  }
+
+  return { state, canCraft, craft, placeSelected, updateGhost };
+}
