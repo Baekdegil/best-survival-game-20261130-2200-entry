@@ -78,7 +78,7 @@ unchanged `vendor/makefun-game.ts`.
 
 ## v2 (this session)
 
-- Code commit: (see below — filled in after push)
+- Code commit: `5accdfe3e904d4ce5cb574662dcb844d613f7527`
 - Anchor re-quoted at session start: `makefun anchor c23664c74a82f4dbdd0d2956276a2b2735ae960a round 34424406`
 
 ### Systems added
