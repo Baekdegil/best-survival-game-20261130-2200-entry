@@ -727,6 +727,73 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawHound(hound, camera, elapsed) {
+    const x = hound.x - camera.x;
+    const y = hound.y - camera.y;
+    if (x < -80 || x > VIEW_WIDTH + 80 || y < -80 || y > VIEW_HEIGHT + 80) return;
+    const down = hound.state === 'down';
+    const bob = down ? 0 : Math.sin(elapsed * 10) * 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 14, 22, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const flash = hound.hitFlash > 0;
+    // A russet hound, smaller than a wolf, with a red collar — your friend.
+    ctx.fillStyle = flash ? '#ffffff' : down ? '#8a6a4a' : '#a8642e';
+    ctx.beginPath();
+    ctx.ellipse(x, y + bob, 26, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x + hound.facing * 22, y - 5 + bob, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + hound.facing * 18 - 5, y - 14 + bob);
+    ctx.lineTo(x + hound.facing * 20 - 2, y - 26 + bob);
+    ctx.lineTo(x + hound.facing * 24 + 2, y - 14 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 24, y + bob);
+    ctx.quadraticCurveTo(x - 42, y - 8 + bob, x - 36, y - 18 + bob);
+    ctx.lineTo(x - 28, y - 6 + bob);
+    ctx.closePath();
+    ctx.fill();
+    // Red collar.
+    ctx.strokeStyle = '#c0392b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + hound.facing * 12, y - 12 + bob);
+    ctx.lineTo(x + hound.facing * 12, y + 2 + bob);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath();
+    ctx.arc(x + hound.facing * 12, y + 4 + bob, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1c1410';
+    ctx.beginPath();
+    ctx.arc(x + hound.facing * 26, y - 7 + bob, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (down) {
+      ctx.fillStyle = '#ff8a7a';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HOUND — down! Feed it meat (E)', x, y - 34);
+      ctx.textAlign = 'left';
+    } else {
+      ctx.fillStyle = '#ffd94d';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HOUND', x, y - 34 + bob);
+      ctx.textAlign = 'left';
+      if (hound.health < hound.maxHealth) {
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(x - 20, y - 30 + bob, 40, 5);
+        ctx.fillStyle = '#e5484d';
+        ctx.fillRect(x - 20, y - 30 + bob, 40 * Math.max(0, hound.health / hound.maxHealth), 5);
+      }
+    }
+  }
+
   function drawPlayer(player, camera, elapsed) {
     const x = player.x - camera.x;
     const y = player.y - camera.y;
@@ -1076,8 +1143,9 @@ export function createRenderer(canvas) {
       if (building.kind === 'chest') chestStored += game.world.chestStoredTotal(building);
     }
     const seeds = (p.inventory.seedBerry || 0) + (p.inventory.seedHerb || 0);
+    const hound = game.companion ? game.companion.state.hound : null;
     ctx.fillStyle = 'rgba(20,16,10,0.72)';
-    roundRect(ctx, 20, 154, 340, 58, 8);
+    roundRect(ctx, 20, 154, 340, 80, 8);
     ctx.fill();
     ctx.fillStyle = '#ffe9b0';
     ctx.font = 'bold 14px sans-serif';
@@ -1085,6 +1153,7 @@ export function createRenderer(canvas) {
     ctx.textBaseline = 'middle';
     ctx.fillText(`🌲 ${p.inventory.wood}   🪨 ${p.inventory.stone}   🫐 ${p.inventory.berry}   🌿 ${p.inventory.herb}   🥩 ${p.inventory.meat}   🐟 ${p.inventory.fish}   🦺 ${p.inventory.pelt}`, 30, 170);
     ctx.fillText(`🌱 ${seeds}   🍖 ${p.inventory.venison}   🦴 ${p.inventory.hide}   📦 ${chestStored}   💧 ${p.waterskinWater}/3   🏹 ${p.arrows}`, 30, 194);
+    ctx.fillText(hound === null ? '🐺 No hound — collar + 2 meat tames a wolf' : hound.state === 'down' ? '🐺 HOUND down! Feed it 1 meat (E) to revive' : `🐺 HOUND ${Math.round(hound.health)} ♥ ${hound.state === 'fight' ? 'Fighting!' : 'Following'}`, 30, 218);
     // Hotbar.
     const slots = [
       { key: '1', label: 'Axe', count: p.hasAxe ? '★' : '—', active: p.hotbar === 0 },
@@ -1154,7 +1223,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#e8d9b0';
       ctx.font = '12px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('WASD move · Click gather / attack · Far click shoots the bow · E interact / fish / drink · C craft · B build · 1-9 use · Esc pause · H help', 20, 224);
+      ctx.fillText('WASD move · Click gather / attack · Far click shoots the bow · E interact / fish / drink · E tames & feeds your hound · C craft · B build · 1-9 use · Esc pause · H help', 20, 246);
     }
     if (game.crafting.state.message) {
       ctx.fillStyle = 'rgba(20,16,10,0.75)';
@@ -1282,11 +1351,11 @@ export function createRenderer(canvas) {
     const px = VIEW_WIDTH / 2 - 300;
     const py = 90;
     ctx.fillStyle = '#f3e6c8';
-    roundRect(ctx, px, py, 600, 600, 14);
+    roundRect(ctx, px, py, 600, 640, 14);
     ctx.fill();
     ctx.strokeStyle = '#8a6a42';
     ctx.lineWidth = 3;
-    roundRect(ctx, px, py, 600, 600, 14);
+    roundRect(ctx, px, py, 600, 640, 14);
     ctx.stroke();
     ctx.fillStyle = '#3a2a14';
     ctx.font = 'bold 26px sans-serif';
@@ -1308,6 +1377,8 @@ export function createRenderer(canvas) {
       'Eat: 3 berries, 4 cooked meat, 6 fish, 7 cooked fish, 9 venison. Heal: 5 bandage.',
       'Bow: craft at a workbench, fletch arrows, click far away to shoot.',
       'Stags are too fast to chase down — only a bow brings one down.',
+      'Hound: craft a collar at a workbench, then offer 2 meat to a wolf (E).',
+      'Your hound fights beside you and takes bites for you — feed it meat (E).',
       'Warmth: stand by the campfire at night or in the rain.',
       'Hunger: eat before it hits zero, or your health drains.',
       'Wolves hunt at night and fear firelight. Boars charge if cornered.',
@@ -1319,11 +1390,11 @@ export function createRenderer(canvas) {
     ctx.font = '15px sans-serif';
     ctx.textAlign = 'left';
     for (let i = 0; i < lines.length; i += 1) {
-      ctx.fillText('•  ' + lines[i], px + 30, py + 84 + i * 23);
+      ctx.fillText('•  ' + lines[i], px + 30, py + 84 + i * 21);
     }
     ctx.textAlign = 'center';
     ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('Press H or Esc to close', VIEW_WIDTH / 2, py + 600 - 18);
+    ctx.fillText('Press H or Esc to close', VIEW_WIDTH / 2, py + 640 - 18);
     ctx.textAlign = 'left';
   }
 
@@ -1350,6 +1421,10 @@ export function createRenderer(canvas) {
     }
     for (const creature of game.creatures.creatures) {
       if (creature.alive) drawables.push({ y: creature.y + 10, draw: () => drawCreature(creature, camera, elapsed) });
+    }
+    if (game.companion && game.companion.state.hound) {
+      const hound = game.companion.state.hound;
+      drawables.push({ y: hound.y + 10, draw: () => drawHound(hound, camera, elapsed) });
     }
     drawables.push({ y: game.player.y + 10, draw: () => drawPlayer(game.player, camera, elapsed) });
     drawables.sort((a, b) => a.y - b.y);

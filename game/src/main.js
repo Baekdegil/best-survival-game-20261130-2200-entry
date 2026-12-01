@@ -1,7 +1,7 @@
 // Emberfall Vale — the game loop. Wires input, world, creatures, player,
 // crafting and rendering together, runs the day/night clock, the quests, the
 // night wolf spawns and the screen flow (title, play, pause, game over).
-import { VIEW_WIDTH, VIEW_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT, GAME_TITLE, QUESTS, RECIPES } from './config.js';
+import { VIEW_WIDTH, VIEW_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT, GAME_TITLE, QUESTS, RECIPES, HOUND_INTERCEPT_RANGE } from './config.js';
 import { createWorld } from './world.js';
 import { createCreatures } from './creatures.js';
 import { createPlayer } from './player.js';
@@ -11,6 +11,7 @@ import { createWater } from './water.js';
 import { createFarming } from './farming.js';
 import { createArchery } from './archery.js';
 import { createBoss } from './boss.js';
+import { createCompanion } from './companion.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { createRenderer, SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_OVER } from './render.js';
@@ -41,6 +42,7 @@ function createGame() {
   const farming = createFarming(playerApi, world, audio);
   const archery = createArchery(playerApi, creatures, world, audio);
   const boss = createBoss(creatures);
+  const companion = createCompanion(playerApi, creatures, world, audio);
   const game = {
     world,
     creatures,
@@ -52,6 +54,7 @@ function createGame() {
     farming,
     archery,
     boss,
+    companion,
     camera: { x: 0, y: 0 },
     messages: [],
     quests: QUESTS.map((quest) => ({ ...quest, done: false })),
@@ -103,6 +106,9 @@ function checkQuests() {
   if (p.hasBow) game.completeQuest('bow', 'Craft a hunting bow');
   if (p.arrowsFletched >= 3) game.completeQuest('arrows', 'Fletch a bundle of arrows');
   if (p.stagSlain >= 1) game.completeQuest('stag', 'Bring down a stag');
+  if (p.hasCollar) game.completeQuest('collar', 'Craft a hound collar');
+  if (game.companion.state.hound !== null) game.completeQuest('tame', 'Tame a wolf into your hound');
+  if (game.companion.state.houndKills >= 1) game.completeQuest('houndKill', 'Your hound brings down a wolf');
 }
 
 function useHotbar(slot) {
@@ -217,6 +223,16 @@ function stepGame(dt) {
     spikeHit(creature) { game.world.addFloat(creature.x, creature.y - 30, 'Spikes!', '#e5484d'); audio.hit(); },
     creatureDown,
     creatureAttack(creature, damage) {
+      // A hound close by takes the bite for its survivor.
+      const hound = game.companion.state.hound;
+      if (hound !== null && hound.state !== 'down' && Math.hypot(hound.x - game.player.x, hound.y - game.player.y) <= HOUND_INTERCEPT_RANGE) {
+        const downed = game.companion.takeHit(damage);
+        game.companion.state.houndSaves += 1;
+        game.world.burst(hound.x, hound.y - 10, '#d94f4f', 8);
+        audio.wolfBite();
+        game.addMessage(downed ? 'Your hound takes the bite — and goes down! Feed it meat (E).' : 'Your hound takes the bite for you!');
+        return;
+      }
       game.player.health = Math.max(0, game.player.health - damage);
       game.world.burst(game.player.x, game.player.y - 10, '#d94f4f', 8);
       audio.wolfBite();
@@ -224,6 +240,7 @@ function stepGame(dt) {
     },
   });
   game.archery.step(dt, { creatureDown });
+  game.companion.step(dt, { creatureDown });
   if (game.world.isNight() && game.nightSpawnedDay !== game.world.state.day) {
     game.nightSpawnedDay = game.world.state.day;
     game.creatures.spawnNightWolves(game.world.state.day, game.player.x, game.player.y);
@@ -307,6 +324,13 @@ function handleKeys() {
         if (gathered === null) game.addMessage('Nothing to gather here — move closer to a tree, rock or bush.');
       }
     } else {
+      // Your hound takes E before the chest: tame a wolf, feed a hurt
+      // hound, or revive a downed one.
+      const houndResult = game.companion.interact();
+      if (houndResult !== null) {
+        game.addMessage(houndResult);
+        checkQuests();
+      } else {
       // A storage chest nearby takes E before gathering: store food in it,
       // or take stored food back out.
       const chestResult = game.world.interactChest(game.playerApi);
@@ -331,6 +355,7 @@ function handleKeys() {
           const attacked = game.playerApi.attackNearest(game.creatures, audio);
           if (attacked === null) game.addMessage('Nothing to gather here — move closer to a tree, rock or bush.');
         }
+      }
       }
     }
   }

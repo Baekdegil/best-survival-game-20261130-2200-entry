@@ -95,6 +95,7 @@ export function createAudio() {
     bowShoot() { noiseBurst(0.08, 0.4, 2400); tone(190, 0.14, 'triangle', 0.32, 80); },
     hit() { noiseBurst(0.1, 0.5, 700); tone(180, 0.1, 'square', 0.3, 90); },
     wolfHowl() { tone(620, 0.9, 'sine', 0.16, 880); tone(930, 0.7, 'sine', 0.08, 700); },
+    houndTame() { tone(520, 0.1, 'sine', 0.3, 780); tone(660, 0.12, 'sine', 0.3, 990); tone(880, 0.18, 'sine', 0.25); },
     wolfBite() { noiseBurst(0.14, 0.5, 400); tone(160, 0.14, 'sawtooth', 0.3, 70); },
     boarSnort() { tone(140, 0.16, 'sawtooth', 0.3, 90); noiseBurst(0.12, 0.3, 300); },
     crowCaw() { tone(980, 0.09, 'square', 0.12, 700); tone(880, 0.09, 'square', 0.1, 620); },

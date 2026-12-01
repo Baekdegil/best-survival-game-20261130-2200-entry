@@ -68,6 +68,13 @@ export const COOKED_VENISON_HUNGER = 44;
 export const STAG_HEALTH = 60;
 export const STAG_SPEED = 235;
 export const STAG_FLEE_RANGE = 260;
+export const HOUND_HEALTH = 80;
+export const HOUND_DAMAGE = 12;
+export const HOUND_SPEED = 265;
+export const HOUND_FIGHT_RANGE = 320;
+export const HOUND_FEED_HEAL = 40;
+export const TAME_MEAT_COST = 2;
+export const HOUND_INTERCEPT_RANGE = 110;
 export const BOW_DAMAGE = 30;
 export const BOW_RANGE = 560;
 export const ARROW_SPEED = 900;
@@ -94,6 +101,7 @@ export const RECIPES = {
   fishingRod: { name: 'Fishing Rod', cost: { wood: 2, herb: 2 }, needsWorkbench: true, desc: 'Fish the pond — press E at the water\'s edge.' },
   stoneSpear: { name: 'Stone Spear', cost: { wood: 3, stone: 4 }, needsWorkbench: true, desc: 'Long reach, 50 damage. The alpha fears it.' },
   warmCloak: { name: 'Warm Cloak', cost: { pelt: 1, herb: 2 }, needsWorkbench: true, desc: 'Alpha pelt cloak — halves night cold.' },
+  houndCollar: { name: 'Hound Collar', cost: { pelt: 1, herb: 1 }, needsWorkbench: true, desc: 'Wolf pelt collar — tame a wolf with 2 meat.' },
   bow: { name: 'Hunting Bow', cost: { wood: 3, herb: 2 }, needsWorkbench: true, desc: 'Ranged hunting — click far to shoot.' },
   arrows: { name: 'Arrows ×3', cost: { wood: 1, stone: 1 }, desc: 'Fletch 3 arrows — every shot spends one.' },
   cookedFish: { name: 'Cooked Fish', cost: { fish: 1 }, needsFire: true, desc: 'Needs a campfire nearby. Restores 40 hunger.' },
@@ -122,4 +130,7 @@ export const QUESTS = [
   { id: 'bow', text: 'Craft a hunting bow' },
   { id: 'arrows', text: 'Fletch a bundle of arrows' },
   { id: 'stag', text: 'Bring down a stag' },
+  { id: 'collar', text: 'Craft a hound collar' },
+  { id: 'tame', text: 'Tame a wolf into your hound' },
+  { id: 'houndKill', text: 'Your hound brings down a wolf' },
 ];

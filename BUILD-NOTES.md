@@ -163,6 +163,7 @@ Bundling, `makefun check`, submit — never run here. Usage rows still need
 attaching by the parent.
 
 
+
 ## v3 (this session)
 
 Round 1 judged v2 at rank 697 of 5,597, score 625,681 (paid bar: top 50).
@@ -365,6 +366,109 @@ hunting — a bow, fletched arrows, and a stag too fast to chase on foot.
 - Cover: the survivor held the spear (spear wins the draw when both are
   owned), so the bow never showed — the cover scene now sets
   `hasSpear = false` so the bow is the weapon in hand.
+
+## Not done by this session (parent's job)
+
+Bundling, `makefun check`, submit — never run here. Usage rows still need
+attaching by the parent.
+
+## v5 (this session)
+
+Round 3 judged v4 at rank 126 of 7,488, score 672,760 (up from v3's 185 of
+6,802, 657,699 — still below the paid bar of top 50; neighbours list many
+named systems in their titles, so breadth still wins). v5 adds one more
+breadth cluster on top of v4: a tamed-wolf companion, the Soot Hound.
+
+### Systems added
+
+- **The Soot Hound** (`game/src/companion.js`, new): a wolf tamed into a
+  companion that follows the survivor, fights beside them, and takes bites
+  meant for them. The chain is gather → craft → danger: slay a wolf for a
+  pelt, craft a **Hound Collar** at a workbench (1 wolf pelt + 1 herb), then
+  offer **2 raw meat** to a wild wolf up close (E) to tame it. The hound
+  has 80 HP, moves at 265 px/s, fights the nearest hostile creature within
+  320 px of the player (12 damage, 1 s cooldown — it can solo a 40 HP wolf
+  in ~4 hits), ignores deer/stags/crows, and mends +2 HP/s by a campfire.
+  A creature attack on the player is intercepted when the hound is within
+  110 px (the hound takes the damage; `houndSaves` counts it). Feed it
+  1 raw meat (E) for +40 HP; a lethal hit puts it down, and 1 meat revives
+  it at half health. E without a collar still attacks the wolf as before,
+  so taming never blocks combat. A happy arpeggio (`audio.houndTame()`).
+- **Quests grown 17 → 20**: Craft a hound collar, Tame a wolf into your
+  hound, Your hound brings down a wolf.
+- **Recipes 20 → 21**: Hound Collar. The crafting menu panel (740 px) fits
+  all 21 rows; the collar row shows its workbench gate.
+- **HUD**: a third inventory line reports the hound — "No hound — collar +
+  2 meat tames a wolf", "HOUND 80 ♥ Fighting!" / "Following", or "HOUND
+  down! Feed it 1 meat (E) to revive". The hound is drawn in the world
+  (russet, red collar, HOUND label, health bar when hurt, "down!" label
+  when down). Controls hint and help overlay (24 lines, panel grown to
+  640 px) name the hound.
+- Known limitation: the hound walks through walls and spikes — it is not
+  blocked by buildings the way creatures are.
+
+### Tests
+
+- Node logic test (`/tmp/v5test.mjs`): **65 passed, 0 failed** — the v2/v3
+  regression scope (fishing, alpha, cloak, berry regrowth, thirst,
+  waterskin, farming till/plant/harvest, deer/bear, chest, torch post,
+  blizzard) plus v4 (20 recipes / 17 quests in the old scope — now 21/20;
+  stag flee/kill, bow gate, arrows) plus v5: collar locked without a
+  workbench and unlocked with one; tame refused without a collar (E still
+  attacks) and with a collar but 1 meat; tame succeeds with collar + 2 meat
+  (wolf gone, hound at 80 HP, meat and collar spent); no second hound while
+  one follows; hound follows (distance shrinks), kills a wolf near the
+  player (houndKills 1, player credited with the drive-off, houndKill quest
+  done), ignores deer, mends by the fire; feed at full health is a no-op,
+  feed on a hurt hound +40; the main.js intercept snippet replicated
+  against the real companion (hound takes the bite, player health untouched,
+  houndSaves 1); lethal hit downs the hound, it stays put, revive refused
+  without meat and succeeds with 1 meat at half health. One first-run
+  failure was a test-script bug (waterskin/hoe crafted after walking to the
+  pond, far from the workbench — both need one nearby; the test now builds
+  one by the pond, as the demo does) — fixed in the test, not the game.
+- Demo-flow replication (`stageShot('demo')`, in the same suite): torch,
+  rod, waterskin filled at the pond, fish caught and cooked, bow crafted,
+  arrows fletched, stag hunted — final score 158, identical to v4.
+  **DEMO OK**.
+- Browser play-test: same route as v4 (patched Chromium 157, WebGL domain
+  policy flags, `--allow-file-access-from-files`, CDP on port 9222 with a
+  `file://` copy of `game/`). Title screen, all four `?shot=` scenes, the
+  scripted `?shot=demo` play-through and a live title → Enter → H
+  help-overlay run all rendered with zero uncaught exceptions (`#err`
+  empty on every load). Demo status in the live browser: score 158,
+  matching the Node replication. The intercept path itself is exercised in
+  Node (see above); in the browser it is covered by the hound rendering
+  and the zero-error load.
+- `main.ts` run twice into separate dirs: outputs byte-identical
+  (`diff -r` clean). Dossier 873,960 bytes (< 1.5 MiB); game/ 176,284
+  bytes, 17 files (< 48 MiB); no symlinks; no `http(s):` references in
+  `game/`. (Dossier smaller than v4's 899,938 because the v5 screenshots
+  are smaller JPEGs.)
+
+### Screenshots (1280×800, real-Chrome renders, JPEG)
+
+- `screenshots/1-cover.jpg` (133,139 B) — day at the pond: the Soot Hound
+  on dry grass beside the survivor (HOUND label, red collar, "Fighting!"),
+  bow in hand, arrow in flight across the water, the great stag grazing
+  with its STAG label, farm plots (one crop ready), workbench, camp, deer,
+  wolf, boar. HUD hound line reads "HOUND 80 ♥ Fighting!".
+- `screenshots/2-night.jpg` (109,441 B) — night 3 blizzard, the hound by
+  the fire ("HOUND 80 ♥ Following"), torch posts lit, the bear prowling,
+  chest, wolf at the treeline.
+- `screenshots/3-craft.jpg` (179,619 B) — crafting menu open, all 21
+  recipes including Hound Collar (1 Wolf Pelt + 1 Herbs).
+- `screenshots/4-storm.jpg` (107,015 B) — blizzard at night, boar
+  charging, bear, lit torch post, campfire, workbench.
+
+### Fixes made after first screenshots
+
+- Cover: the stag hid behind the quest panel and the hound stood in the
+  pond with the "Tamed!" float text over its label — the stag moved to
+  (2100, 1500), the hound to dry grass beside the survivor, and the tame
+  float is cleared after staging (same in the night scene).
+- Night: same float-text overlap over the HOUND label — cleared after
+  staging.
 
 ## Not done by this session (parent's job)
 

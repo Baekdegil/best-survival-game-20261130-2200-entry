@@ -87,6 +87,19 @@ export function stageShot(name, game, helpers) {
     game.world.addBuilding('torchPost', game.world.state.clearing.x + 200, game.world.state.clearing.y - 110);
     game.world.addBuilding('chest', game.world.state.clearing.x + 150, game.world.state.clearing.y + 120);
     placePlayerNearFire(game);
+    // The Soot Hound stands by the fire with its survivor on night 3.
+    game.player.hasCollar = true;
+    game.player.inventory.meat = 4;
+    game.creatures.spawn('wolf', game.player.x + 90, game.player.y + 60);
+    game.companion.interact();
+    const hound = game.companion.state.hound;
+    if (hound) {
+      hound.x = game.player.x - 70;
+      hound.y = game.player.y + 60;
+      hound.state = 'follow';
+      hound.facing = -1;
+      game.world.state.floats.length = 0;
+    }
     const bear = game.creatures.spawnBear(3, game.player.x, game.player.y);
     if (bear) { bear.x = game.player.x + 280; bear.y = game.player.y - 150; bear.state = 'hunt'; }
     const wolf1 = game.creatures.spawn('wolf', game.player.x + 200, game.player.y - 120);
@@ -95,6 +108,7 @@ export function stageShot(name, game, helpers) {
     wolf2.state = 'hunt';
     game.addMessage('Night 3 — a blizzard howls in. A BEAR prowls the dark!');
     game.addMessage('Torch posts hold the wolves back — the bear does not care.');
+    game.addMessage('Your hound growls at the dark — it fights beside you tonight.');
   } else if (name === 'craft') {
     world.state.timeOfDay = 0.15;
     world.state.weather = 'clear';
@@ -121,7 +135,7 @@ export function stageShot(name, game, helpers) {
     game.crafting.state.tab = 'craft';
     game.completeQuest('workbench', 'Build a workbench');
     game.completeQuest('fish', 'Catch your first fish');
-    game.addMessage('Workbench built — rod, spear and cloak unlocked.');
+    game.addMessage('Workbench built — rod, spear, cloak and hound collar unlocked.');
   } else if (name === 'storm') {
     world.state.timeOfDay = 0.66;
     world.state.weather = 'blizzard';
@@ -314,14 +328,30 @@ export function stageShot(name, game, helpers) {
     game.player.hasCloak = true;
     game.player.hasBow = true;
     game.player.arrows = 5;
+    // The Soot Hound: collar crafted, a wild wolf tamed with 2 meat — it
+    // stands beside the survivor, facing the hunting wolf across the pond.
+    game.player.hasCollar = true;
+    game.player.inventory.meat = 4;
+    game.creatures.spawn('wolf', game.player.x + 90, game.player.y + 60);
+    game.companion.interact();
+    const hound = game.companion.state.hound;
+    if (hound) {
+      // On dry grass beside the survivor, facing the hunting wolf — and
+      // the tame float text cleared so it never covers the HOUND label.
+      hound.x = game.player.x - 60;
+      hound.y = game.player.y + 80;
+      hound.state = 'fight';
+      hound.facing = 1;
+      game.world.state.floats.length = 0;
+    }
     // A tilled farm beside the camp: one crop grown and ready, one
     // sprouting, one plot freshly tilled.
     game.farming.stagePlot(1700, 1420, 'seedBerry', 160);
     game.farming.stagePlot(1764, 1420, 'seedHerb', 90);
     game.farming.stagePlot(1700, 1484, null, 0);
     // The stag grazes in clear ground south of the pond, an arrow already
-    // on its way across the water.
-    const stag = game.creatures.spawn('stag', 2250, 1450);
+    // on its way across the water — kept left of the quest panel.
+    const stag = game.creatures.spawn('stag', 2100, 1500);
     stag.state = 'wander';
     const arrowDx = stag.x - game.player.x;
     const arrowDy = stag.y - game.player.y;
@@ -347,6 +377,7 @@ export function stageShot(name, game, helpers) {
     game.completeQuest('bow', 'Craft a hunting bow');
     game.completeQuest('arrows', 'Fletch a bundle of arrows');
     game.addMessage('Day 1 — a great stag grazes across the pond. Loose an arrow!');
+    game.addMessage('A tamed hound fights beside you — collar, meat, and a wolf made a friend.');
   }
   helpers.updateCamera();
   game.camera.x = Math.max(0, Math.min(WORLD_WIDTH - 1280, game.player.x - 640));

@@ -27,6 +27,7 @@ export function createPlayer(world) {
     waterskinWater: 0,
     hasHoe: false,
     hasBow: false,
+    hasCollar: false,
     arrows: 0,
     arrowsFletched: 0,
     drankPond: false,

@@ -57,6 +57,9 @@ export function createCrafting(playerApi, world, audio) {
     } else if (key === 'warmCloak') {
       playerApi.player.hasCloak = true;
       state.message = 'Warm cloak crafted — the night cold bites half as hard.';
+    } else if (key === 'houndCollar') {
+      playerApi.player.hasCollar = true;
+      state.message = 'Hound collar crafted — offer 2 meat to a wild wolf (E).';
     } else if (key === 'bow') {
       playerApi.player.hasBow = true;
       state.message = 'Hunting bow crafted — click far away to loose an arrow.';
