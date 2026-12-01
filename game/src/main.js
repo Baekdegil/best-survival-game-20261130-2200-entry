@@ -9,6 +9,7 @@ import { createCrafting } from './crafting.js';
 import { createFishing } from './fishing.js';
 import { createWater } from './water.js';
 import { createFarming } from './farming.js';
+import { createArchery } from './archery.js';
 import { createBoss } from './boss.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
@@ -38,6 +39,7 @@ function createGame() {
   const fishing = createFishing(playerApi, world, audio);
   const water = createWater(playerApi, world, audio);
   const farming = createFarming(playerApi, world, audio);
+  const archery = createArchery(playerApi, creatures, world, audio);
   const boss = createBoss(creatures);
   const game = {
     world,
@@ -48,6 +50,7 @@ function createGame() {
     fishing,
     water,
     farming,
+    archery,
     boss,
     camera: { x: 0, y: 0 },
     messages: [],
@@ -97,6 +100,9 @@ function checkQuests() {
   if (game.farming.state.plantedOnce) game.completeQuest('plant', 'Plant your first crop');
   if (p.deerSlain >= 1) game.completeQuest('deer', 'Hunt a deer');
   if (game.world.state.buildings.some((b) => b.kind === 'torchPost')) game.completeQuest('torchPost', 'Build a torch post');
+  if (p.hasBow) game.completeQuest('bow', 'Craft a hunting bow');
+  if (p.arrowsFletched >= 3) game.completeQuest('arrows', 'Fletch a bundle of arrows');
+  if (p.stagSlain >= 1) game.completeQuest('stag', 'Bring down a stag');
 }
 
 function useHotbar(slot) {
@@ -133,7 +139,7 @@ function useHotbar(slot) {
 
 function craftMenuClick(mouseX, mouseY) {
   const panelW = 560;
-  const panelH = 680;
+  const panelH = 740;
   const px = VIEW_WIDTH / 2 - panelW / 2;
   const py = VIEW_HEIGHT / 2 - panelH / 2;
   const keys = Object.keys(RECIPES);
@@ -160,6 +166,8 @@ function stepGame(dt) {
     audio.dayBreak();
     // A new deer wanders in at dawn while the herd is thin.
     if (game.creatures.creatures.filter((c) => c.kind === 'deer' && c.alive).length < 2) game.creatures.spawnDeer();
+    // A stag wanders in at dawn while none is left — the hunt goes on.
+    if (game.creatures.creatures.filter((c) => c.kind === 'stag' && c.alive).length < 1) game.creatures.spawnStag();
   }
   const move = input.moveVector();
   const status = game.playerApi.step(dt, move, game.world, game.creatures, audio);
@@ -173,30 +181,41 @@ function stepGame(dt) {
     game.fishing.state.justEscaped = false;
     game.addMessage('The fish got away — cast again.');
   }
+  // Shared by melee kills, spike kills and arrow kills: drops, score and
+  // quests for whatever went down.
+  function creatureDown(creature) {
+    game.player.score += 25;
+    if (creature.kind === 'wolf') game.player.wolvesDrivenOff += 1;
+    if (creature.kind === 'alpha') {
+      game.player.alphaSlain += 1;
+      game.player.score += 50;
+      game.playerApi.addItem('pelt', 1);
+      game.addMessage('The alpha wolf falls! Its pelt is yours — craft a warm cloak.');
+      checkQuests();
+    }
+    if (creature.kind === 'boar') game.playerApi.addItem('meat', 2);
+    if (creature.kind === 'deer') { game.player.deerSlain += 1; game.playerApi.addItem('venison', 2); checkQuests(); }
+    if (creature.kind === 'bear') {
+      game.player.bearSlain += 1;
+      game.player.score += 50;
+      game.playerApi.addItem('hide', 2);
+      game.addMessage('The bear falls! Two thick hides — and the vale is safer tonight.');
+      checkQuests();
+    }
+    if (creature.kind === 'stag') {
+      game.player.stagSlain += 1;
+      game.player.score += 25;
+      game.playerApi.addItem('venison', 3);
+      game.playerApi.addItem('hide', 1);
+      game.addMessage('The stag falls! Three venison and a hide — the bow earns its keep.');
+      checkQuests();
+    }
+    game.world.addFloat(creature.x, creature.y - 30, creature.kind === 'boar' ? '+2 meat' : creature.kind === 'alpha' ? '+1 wolf pelt!' : creature.kind === 'deer' ? '+2 venison' : creature.kind === 'bear' ? '+2 bear hide!' : creature.kind === 'stag' ? '+3 venison +1 hide!' : 'Wolf driven off!', '#ffd94d');
+  }
   game.creatures.step(dt, game.player, game.world, {
     crowCaw() { audio.crowCaw(); },
     spikeHit(creature) { game.world.addFloat(creature.x, creature.y - 30, 'Spikes!', '#e5484d'); audio.hit(); },
-    creatureDown(creature) {
-      game.player.score += 25;
-      if (creature.kind === 'wolf') game.player.wolvesDrivenOff += 1;
-      if (creature.kind === 'alpha') {
-        game.player.alphaSlain += 1;
-        game.player.score += 50;
-        game.playerApi.addItem('pelt', 1);
-        game.addMessage('The alpha wolf falls! Its pelt is yours — craft a warm cloak.');
-        checkQuests();
-      }
-      if (creature.kind === 'boar') game.playerApi.addItem('meat', 2);
-      if (creature.kind === 'deer') { game.player.deerSlain += 1; game.playerApi.addItem('venison', 2); checkQuests(); }
-      if (creature.kind === 'bear') {
-        game.player.bearSlain += 1;
-        game.player.score += 50;
-        game.playerApi.addItem('hide', 2);
-        game.addMessage('The bear falls! Two thick hides — and the vale is safer tonight.');
-        checkQuests();
-      }
-      game.world.addFloat(creature.x, creature.y - 30, creature.kind === 'boar' ? '+2 meat' : creature.kind === 'alpha' ? '+1 wolf pelt!' : creature.kind === 'deer' ? '+2 venison' : creature.kind === 'bear' ? '+2 bear hide!' : 'Wolf driven off!', '#ffd94d');
-    },
+    creatureDown,
     creatureAttack(creature, damage) {
       game.player.health = Math.max(0, game.player.health - damage);
       game.world.burst(game.player.x, game.player.y - 10, '#d94f4f', 8);
@@ -204,6 +223,7 @@ function stepGame(dt) {
       game.addMessage(creature.kind === 'alpha' ? 'The alpha wolf mauls you!' : creature.kind === 'bear' ? 'The bear mauls you — get to the fire!' : creature.kind === 'wolf' ? 'A wolf bites you!' : 'The boar charges you!');
     },
   });
+  game.archery.step(dt, { creatureDown });
   if (game.world.isNight() && game.nightSpawnedDay !== game.world.state.day) {
     game.nightSpawnedDay = game.world.state.day;
     game.creatures.spawnNightWolves(game.world.state.day, game.player.x, game.player.y);
@@ -349,7 +369,15 @@ function handleMouse() {
   if (input.consumeClick()) {
     audio.unlock();
     const attacked = game.playerApi.attackNearest(game.creatures, audio);
-    if (attacked === null) game.playerApi.gatherNearest(game.world, audio);
+    if (attacked === null) {
+      // A far click with a bow looses an arrow at that point; a near click
+      // gathers, as before.
+      const clickDistance = Math.hypot(mouseWorldX - game.player.x, mouseWorldY - game.player.y);
+      if (clickDistance > 150 && game.player.hasBow) {
+        const shot = game.archery.shoot(mouseWorldX, mouseWorldY);
+        if (typeof shot === 'string') game.addMessage(shot);
+      } else game.playerApi.gatherNearest(game.world, audio);
+    }
   }
   input.consumeRightClick();
 }

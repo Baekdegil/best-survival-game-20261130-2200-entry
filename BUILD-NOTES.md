@@ -162,6 +162,7 @@ unchanged `vendor/makefun-game.ts`.
 Bundling, `makefun check`, submit — never run here. Usage rows still need
 attaching by the parent.
 
+
 ## v3 (this session)
 
 Round 1 judged v2 at rank 697 of 5,597, score 625,681 (paid bar: top 50).
@@ -269,6 +270,101 @@ quests, a new weather event and five recipes.
   under the big title; the hint now draws on the play screen only.
 - A seeded deer's DEER label peeks from behind a pine in the storm shot —
   a background creature, left as is.
+
+## Not done by this session (parent's job)
+
+Bundling, `makefun check`, submit — never run here. Usage rows still need
+attaching by the parent.
+
+## v4 (this session)
+
+Round 2 judged v3 at rank 185 of 6,802, score 657,699 (paid bar: top 50;
+neighbours 180–190 scored 656,603–659,516 — a dense field, so small visible
+improvements matter). v4 adds one more breadth cluster on top of v3: ranged
+hunting — a bow, fletched arrows, and a stag too fast to chase on foot.
+
+### Systems added
+
+- **Hunting bow and arrows** (`game/src/archery.js`, new): a bow crafted at
+  a workbench (3 wood + 2 herb fibre string) and arrows fletched from wood
+  and stone (1 + 1 → 3). Click far away from the survivor (>150 px) to loose
+  an arrow at that point — it flies straight at 900 px/s out to 560 px,
+  hits the first creature in its path for 30 damage, and is spent whether
+  it hits or not (0.5 s cooldown). The arrow outruns a fleeing stag
+  (900 vs 235 px/s), so a fleeing stag shot inside ~400 px is still caught;
+  the range was raised from 420 after the numbers showed a 300 px shot at
+  a fleeing stag would fall short. A twang sound (`audio.bowShoot()`) and
+  arrows drawn in flight; the bow is drawn in the survivor's hands whenever
+  it is held (spear still wins the draw when both are owned).
+- **Stag** (`creatures.js` extended): 2 seeded (60 HP, speed 235, radius
+  22), bigger and darker than a deer with a wide branched rack and a STAG
+  label. It keeps 260 px away and bolts at full speed when you close in —
+  melee (spear range 108) cannot catch it, so only a bow brings one down.
+  It never attacks. One wanders in at dawn while none is left. A stag drops
+  3 venison + 1 hide (+25 score on top of the usual +25).
+- **Quests grown 14 → 17**: Craft a hunting bow, Fletch a bundle of
+  arrows, Bring down a stag.
+- **Recipes 18 → 20**: Hunting Bow, Arrows ×3. The crafting menu panel grew
+  to 740 px so all 20 rows fit (main.js `craftMenuClick` panel height
+  updated to match). HUD inventory row 2 now shows the quiver
+  (🏹 arrows); controls hint and help overlay name the bow.
+
+### Tests
+
+- Node logic test (`/tmp/v4test.mjs`): **57 passed, 0 failed** — the v2/v3
+  regression scope (fishing, alpha, cloak, berry regrowth, thirst,
+  waterskin, farming till/plant/harvest, deer/bear, chest, torch post,
+  blizzard) plus v4: 20 recipes / 17 quests; 2 stags seeded, 60 HP / 235
+  speed; stag flees (distance grows), never attacks; bow locked without a
+  workbench and unlocked with one; arrows craft 1+1 → 3; shoot spends one
+  arrow, cooldown blocks a second immediate shot; two arrows kill a stag
+  (+3 venison +1 hide, stagSlain 1); an arrow catches a fleeing stag; a
+  shot at empty ground expires at full range; no bow / no arrows give the
+  right failure; a cornered stag dies to 2 spear hits with the same drops;
+  dawn stag respawn. One first-run failure was a test-script bug (the pond
+  fill already restores thirst to 100, so the drink check needed thirst set
+  to 50 first) — fixed in the test, not the game.
+- Demo-flow replication (`/tmp/v4demo.mjs`, in Node): torch, rod,
+  waterskin filled at the pond, fish caught and cooked, bow crafted,
+  arrows fletched, stag hunted with lead-aimed shots — final score 158.
+  **DEMO OK**. One real demo bug found and fixed: the demo never gathered
+  stone, so the arrows craft failed — the demo now gathers rock too.
+- Browser play-test: this VM's patched Chromium 157 needs the WebGL domain
+  policy flags to start at all
+  (`--hatch-webgl-allowed-domains-file` + `--hatch-webgl-allowed-domains-sha256`
+  for `/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt`),
+  and `file://` ES modules need `--allow-file-access-from-files`; a stale
+  Chrome holding port 9222 from an earlier run also had to be killed before
+  the new flags took effect. Via CDP on port 9222 with a `file://` copy of
+  `game/`: title screen, all four `?shot=` scenes, the scripted `?shot=demo`
+  play-through and a live title → Enter → H help-overlay run all rendered
+  with zero uncaught exceptions (`#err` empty on every load). Demo status
+  in the live browser: score 158, matching the Node replication. (The
+  AudioContext autoplay warnings in headless Chrome are benign — the game
+  catches them and plays no sound until a gesture.)
+- `main.ts` run twice into separate dirs: outputs byte-identical
+  (`diff -r` clean). Dossier 899,938 bytes (< 1.5 MiB); game/ 163,032 bytes,
+  17 files (< 48 MiB); no symlinks; no `http(s):` references in `game/`.
+
+### Screenshots (1280×800, real-Chrome renders, JPEG)
+
+- `screenshots/1-cover.jpg` (138,032 B) — day at the pond: bow in hand,
+  arrow in flight across the water, the great stag grazing (STAG label),
+  farm plots (one crop ready), workbench, camp, deer, wolf, boar.
+- `screenshots/2-night.jpg` (111,967 B) — night 3 blizzard, torch posts
+  lit, the bear prowling, chest, wolf at the treeline.
+- `screenshots/3-craft.jpg` (186,719 B) — crafting menu open, all 20
+  recipes including Hunting Bow and Arrows ×3.
+- `screenshots/4-storm.jpg` (111,979 B) — blizzard at night, boar
+  charging, bear, lit torch post, campfire, workbench.
+
+### Fixes made after first screenshots
+
+- Crafting menu: the Hunting Bow description ran into its cost text;
+  shortened to "Ranged hunting — click far to shoot."
+- Cover: the survivor held the spear (spear wins the draw when both are
+  owned), so the bow never showed — the cover scene now sets
+  `hasSpear = false` so the bow is the weapon in hand.
 
 ## Not done by this session (parent's job)
 

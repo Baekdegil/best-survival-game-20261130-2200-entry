@@ -92,6 +92,7 @@ export function createAudio() {
     heal() { tone(520, 0.25, 'sine', 0.25, 780); },
     hurt() { tone(220, 0.18, 'sawtooth', 0.35, 90); },
     swing() { noiseBurst(0.12, 0.3, 1800); },
+    bowShoot() { noiseBurst(0.08, 0.4, 2400); tone(190, 0.14, 'triangle', 0.32, 80); },
     hit() { noiseBurst(0.1, 0.5, 700); tone(180, 0.1, 'square', 0.3, 90); },
     wolfHowl() { tone(620, 0.9, 'sine', 0.16, 880); tone(930, 0.7, 'sine', 0.08, 700); },
     wolfBite() { noiseBurst(0.14, 0.5, 400); tone(160, 0.14, 'sawtooth', 0.3, 70); },

@@ -26,6 +26,9 @@ export function createPlayer(world) {
     hasWaterskin: false,
     waterskinWater: 0,
     hasHoe: false,
+    hasBow: false,
+    arrows: 0,
+    arrowsFletched: 0,
     drankPond: false,
     torchLit: false,
     cookedMeat: 0,
@@ -42,6 +45,7 @@ export function createPlayer(world) {
     alphaSlain: 0,
     deerSlain: 0,
     bearSlain: 0,
+    stagSlain: 0,
     score: 0,
     kills: 0,
     wolvesDrivenOff: 0,
@@ -138,6 +142,7 @@ export function createPlayer(world) {
       if (best.kind === 'boar') { addItem('meat', 2); }
       if (best.kind === 'deer') { player.deerSlain += 1; addItem('venison', 2); }
       if (best.kind === 'bear') { player.bearSlain += 1; player.score += 50; addItem('hide', 2); }
+      if (best.kind === 'stag') { player.stagSlain += 1; player.score += 25; addItem('venison', 3); addItem('hide', 1); }
     }
     return best;
   }

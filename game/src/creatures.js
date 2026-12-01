@@ -2,7 +2,7 @@
 // charge when provoked, and black crows that circle overhead and steal berries.
 // Each kind moves, looks and threatens differently, and each drops or teaches
 // something different.
-import { WOLF_HEALTH, WOLF_DAMAGE, WOLF_SPEED, ALPHA_WOLF_HEALTH, ALPHA_WOLF_DAMAGE, ALPHA_WOLF_SPEED, BOAR_HEALTH, BOAR_DAMAGE, BOAR_SPEED, DEER_HEALTH, DEER_SPEED, DEER_FLEE_RANGE, BEAR_HEALTH, BEAR_DAMAGE, BEAR_SPEED, SPIKE_DAMAGE, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
+import { WOLF_HEALTH, WOLF_DAMAGE, WOLF_SPEED, ALPHA_WOLF_HEALTH, ALPHA_WOLF_DAMAGE, ALPHA_WOLF_SPEED, BOAR_HEALTH, BOAR_DAMAGE, BOAR_SPEED, DEER_HEALTH, DEER_SPEED, DEER_FLEE_RANGE, BEAR_HEALTH, BEAR_DAMAGE, BEAR_SPEED, STAG_HEALTH, STAG_SPEED, STAG_FLEE_RANGE, SPIKE_DAMAGE, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
 import { makeSeededRandom, randomRange } from './random.js';
 
 export const CREATURE_WOLF = 'wolf';
@@ -11,6 +11,7 @@ export const CREATURE_BOAR = 'boar';
 export const CREATURE_CROW = 'crow';
 export const CREATURE_DEER = 'deer';
 export const CREATURE_BEAR = 'bear';
+export const CREATURE_STAG = 'stag';
 
 export function createCreatures() {
   const random = makeSeededRandom(777);
@@ -24,6 +25,7 @@ export function createCreatures() {
     if (kind === CREATURE_BOAR) { base.health = BOAR_HEALTH; base.maxHealth = BOAR_HEALTH; base.speed = BOAR_SPEED; base.radius = 26; }
     if (kind === CREATURE_DEER) { base.health = DEER_HEALTH; base.maxHealth = DEER_HEALTH; base.speed = DEER_SPEED; base.radius = 20; }
     if (kind === CREATURE_BEAR) { base.health = BEAR_HEALTH; base.maxHealth = BEAR_HEALTH; base.speed = BEAR_SPEED; base.radius = 34; }
+    if (kind === CREATURE_STAG) { base.health = STAG_HEALTH; base.maxHealth = STAG_HEALTH; base.speed = STAG_SPEED; base.radius = 22; }
     if (kind === CREATURE_CROW) { base.health = 10; base.maxHealth = 10; base.speed = 150; base.radius = 14; base.altitude = 60 + random() * 40; }
     creatures.push(base);
     return base;
@@ -36,6 +38,8 @@ export function createCreatures() {
     spawn(CREATURE_DEER, 900, 500);
     spawn(CREATURE_DEER, 1700, 900);
     spawn(CREATURE_DEER, 700, 1400);
+    spawn(CREATURE_STAG, 1100, 650);
+    spawn(CREATURE_STAG, 1900, 700);
     spawn(CREATURE_CROW, 1300, 700);
     spawn(CREATURE_CROW, 900, 1200);
   }
@@ -46,6 +50,15 @@ export function createCreatures() {
     const x = Math.max(80, Math.min(WORLD_WIDTH - 80, 1300 + Math.cos(angle) * (500 + random() * 500)));
     const y = Math.max(80, Math.min(WORLD_HEIGHT - 80, 950 + Math.sin(angle) * (300 + random() * 400)));
     return spawn(CREATURE_DEER, x, y);
+  }
+
+  // A stag wanders in at dawn while none is left in the vale — the hunt
+  // is always worth coming back for.
+  function spawnStag() {
+    const angle = random() * Math.PI * 2;
+    const x = Math.max(80, Math.min(WORLD_WIDTH - 80, 1300 + Math.cos(angle) * (600 + random() * 500)));
+    const y = Math.max(80, Math.min(WORLD_HEIGHT - 80, 950 + Math.sin(angle) * (350 + random() * 400)));
+    return spawn(CREATURE_STAG, x, y);
   }
 
   // From night 3 a bear prowls the vale: slow, very strong, unafraid of
@@ -113,6 +126,12 @@ export function createCreatures() {
         if (distanceToPlayer < DEER_FLEE_RANGE) creature.state = 'flee';
         else if (creature.state === 'flee' && distanceToPlayer > 320) creature.state = 'wander';
         else if (creature.stateTimer <= 0 && creature.state !== 'flee') { creature.state = 'wander'; creature.stateTimer = 2 + random() * 4; }
+      } else if (creature.kind === CREATURE_STAG) {
+        // Stags are wilder than deer: they keep a longer distance, run
+        // faster, and only settle once you are far out of bowshot.
+        if (distanceToPlayer < STAG_FLEE_RANGE) creature.state = 'flee';
+        else if (creature.state === 'flee' && distanceToPlayer > 430) creature.state = 'wander';
+        else if (creature.stateTimer <= 0 && creature.state !== 'flee') { creature.state = 'wander'; creature.stateTimer = 2 + random() * 4; }
       } else if (creature.kind === CREATURE_BEAR) {
         // The bear hunts at night or when you blunder close, and it does
         // not fear firelight.
@@ -177,7 +196,7 @@ export function createCreatures() {
           if (creature.health <= 0) { creature.alive = false; events.creatureDown(creature); }
         }
       }
-      if (distanceToPlayer < creature.radius + 24 && creature.attackCooldown <= 0 && creature.state !== 'fly' && creature.kind !== CREATURE_DEER) {
+      if (distanceToPlayer < creature.radius + 24 && creature.attackCooldown <= 0 && creature.state !== 'fly' && creature.kind !== CREATURE_DEER && creature.kind !== CREATURE_STAG) {
         creature.attackCooldown = 1.1;
         const damage = creature.kind === CREATURE_WOLF ? WOLF_DAMAGE : creature.kind === CREATURE_ALPHA ? ALPHA_WOLF_DAMAGE : creature.kind === CREATURE_BEAR ? BEAR_DAMAGE : BOAR_DAMAGE;
         events.creatureAttack(creature, damage);
@@ -202,9 +221,10 @@ export function createCreatures() {
     }
     if (creature.kind === CREATURE_BOAR) creature.state = 'charge';
     if (creature.kind === CREATURE_DEER) creature.state = 'flee';
+    if (creature.kind === CREATURE_STAG) creature.state = 'flee';
     if (creature.kind === CREATURE_WOLF || creature.kind === CREATURE_ALPHA) creature.state = 'hunt';
     return false;
   }
 
-  return { creatures, spawn, seedHerd, spawnDeer, spawnBear, spawnNightWolves, step, damageCreature };
+  return { creatures, spawn, seedHerd, spawnDeer, spawnStag, spawnBear, spawnNightWolves, step, damageCreature };
 }

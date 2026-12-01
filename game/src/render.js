@@ -596,6 +596,59 @@ export function createRenderer(canvas) {
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('DEER', x, y - 50 + bob);
+    } else if (creature.kind === 'stag') {
+      // A great stag, bigger and darker than a deer, with a wide rack of
+      // antlers — too fast to chase down, so only a bow brings one down.
+      const bob = Math.sin(elapsed * 8 + creature.id) * 2;
+      ctx.fillStyle = flash ? '#ffffff' : '#8a5f36';
+      ctx.beginPath();
+      ctx.ellipse(x, y + bob, 36, 19, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = flash ? '#ffffff' : '#9c6f42';
+      ctx.beginPath();
+      ctx.arc(x + creature.facing * 32, y - 18 + bob, 13, 0, Math.PI * 2);
+      ctx.fill();
+      // Long neck and a wide branched rack.
+      ctx.strokeStyle = flash ? '#ffffff' : '#8a5f36';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(x + creature.facing * 28, y - 8 + bob);
+      ctx.lineTo(x + creature.facing * 32, y - 28 + bob);
+      ctx.stroke();
+      ctx.strokeStyle = '#5d4326';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + creature.facing * 30, y - 38 + bob);
+      ctx.lineTo(x + creature.facing * 18, y - 56 + bob);
+      ctx.moveTo(x + creature.facing * 30, y - 38 + bob);
+      ctx.lineTo(x + creature.facing * 30, y - 60 + bob);
+      ctx.moveTo(x + creature.facing * 30, y - 38 + bob);
+      ctx.lineTo(x + creature.facing * 42, y - 56 + bob);
+      ctx.moveTo(x + creature.facing * 20, y - 52 + bob);
+      ctx.lineTo(x + creature.facing * 12, y - 60 + bob);
+      ctx.moveTo(x + creature.facing * 40, y - 52 + bob);
+      ctx.lineTo(x + creature.facing * 48, y - 60 + bob);
+      ctx.stroke();
+      // Dark mane along the back and a white tail flag.
+      ctx.fillStyle = flash ? '#ffffff' : '#5d4326';
+      ctx.beginPath();
+      ctx.ellipse(x - 4, y - 16 + bob, 26, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f5efe0';
+      ctx.beginPath();
+      ctx.moveTo(x - creature.facing * 34, y - 4 + bob);
+      ctx.lineTo(x - creature.facing * 46, y - 14 + bob);
+      ctx.lineTo(x - creature.facing * 44, y + 2 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#1c1410';
+      ctx.beginPath();
+      ctx.arc(x + creature.facing * 36, y - 20 + bob, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd94d';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('STAG', x, y - 66 + bob);
     } else if (creature.kind === 'bear') {
       // A huge dark-brown bear, twice the bulk of a boar — slow, very
       // strong, and unafraid of firelight.
@@ -768,6 +821,37 @@ export function createRenderer(canvas) {
       ctx.lineTo(x + player.facing * 34, y - 10);
       ctx.closePath();
       ctx.fill();
+    } else if (player.hasBow) {
+      // The hunting bow, held at the ready — an arc of bent wood and a
+      // taut string, nocked arrow pointing where the survivor faces.
+      const bowX = x + player.facing * 10;
+      const bowY = y - 10;
+      const arcA = player.facing === 1 ? -Math.PI / 2.4 : Math.PI - Math.PI / 2.4;
+      const arcB = player.facing === 1 ? Math.PI / 2.4 : Math.PI + Math.PI / 2.4;
+      ctx.strokeStyle = '#7a5a35';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(bowX, bowY, 18, arcA, arcB);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(240,240,220,0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(bowX + Math.cos(arcA) * 18, bowY + Math.sin(arcA) * 18);
+      ctx.lineTo(bowX + Math.cos(arcB) * 18, bowY + Math.sin(arcB) * 18);
+      ctx.stroke();
+      ctx.strokeStyle = '#8a6a42';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x - player.facing * 6, y - 10);
+      ctx.lineTo(x + player.facing * 26, y - 10);
+      ctx.stroke();
+      ctx.fillStyle = '#c8ccd2';
+      ctx.beginPath();
+      ctx.moveTo(x + player.facing * 26, y - 14);
+      ctx.lineTo(x + player.facing * 32, y - 10);
+      ctx.lineTo(x + player.facing * 26, y - 6);
+      ctx.closePath();
+      ctx.fill();
     } else {
       ctx.strokeStyle = '#8a6a42';
       ctx.lineWidth = 4;
@@ -819,6 +903,40 @@ export function createRenderer(canvas) {
       ctx.font = 'bold 15px sans-serif';
       ctx.fillText('BITE! Press E!', bx, by - 38);
       ctx.textAlign = 'left';
+    }
+  }
+
+  function drawArrows(game) {
+    if (!game.archery) return;
+    const camera = game.camera;
+    for (const arrow of game.archery.state.arrows) {
+      const x = arrow.x - camera.x;
+      const y = arrow.y - camera.y;
+      if (x < -40 || x > VIEW_WIDTH + 40 || y < -40 || y > VIEW_HEIGHT + 40) continue;
+      const speed = Math.hypot(arrow.vx, arrow.vy);
+      const nx = arrow.vx / Math.max(1, speed);
+      const ny = arrow.vy / Math.max(1, speed);
+      ctx.strokeStyle = '#8a6a42';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - nx * 16, y - ny * 16);
+      ctx.lineTo(x + nx * 6, y + ny * 6);
+      ctx.stroke();
+      ctx.fillStyle = '#c8ccd2';
+      ctx.beginPath();
+      ctx.moveTo(x + nx * 12, y + ny * 12);
+      ctx.lineTo(x - nx * 2 + -ny * 4, y - ny * 2 + nx * 4);
+      ctx.lineTo(x - nx * 2 + ny * 4, y - ny * 2 - nx * 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#f5efe0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - nx * 16, y - ny * 16);
+      ctx.lineTo(x - nx * 22 + -ny * 3, y - ny * 22 + nx * 3);
+      ctx.moveTo(x - nx * 16, y - ny * 16);
+      ctx.lineTo(x - nx * 22 + ny * 3, y - ny * 22 - nx * 3);
+      ctx.stroke();
     }
   }
 
@@ -966,7 +1084,7 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(`🌲 ${p.inventory.wood}   🪨 ${p.inventory.stone}   🫐 ${p.inventory.berry}   🌿 ${p.inventory.herb}   🥩 ${p.inventory.meat}   🐟 ${p.inventory.fish}   🦺 ${p.inventory.pelt}`, 30, 170);
-    ctx.fillText(`🌱 ${seeds}   🍖 ${p.inventory.venison}   🦴 ${p.inventory.hide}   📦 ${chestStored}   💧 ${p.waterskinWater}/3`, 30, 194);
+    ctx.fillText(`🌱 ${seeds}   🍖 ${p.inventory.venison}   🦴 ${p.inventory.hide}   📦 ${chestStored}   💧 ${p.waterskinWater}/3   🏹 ${p.arrows}`, 30, 194);
     // Hotbar.
     const slots = [
       { key: '1', label: 'Axe', count: p.hasAxe ? '★' : '—', active: p.hotbar === 0 },
@@ -1036,7 +1154,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#e8d9b0';
       ctx.font = '12px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('WASD move · Click gather / attack · E interact / fish / drink · C craft · B build · 1-9 use · Esc pause · H help', 20, 224);
+      ctx.fillText('WASD move · Click gather / attack · Far click shoots the bow · E interact / fish / drink · C craft · B build · 1-9 use · Esc pause · H help', 20, 224);
     }
     if (game.crafting.state.message) {
       ctx.fillStyle = 'rgba(20,16,10,0.75)';
@@ -1057,7 +1175,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(10,8,5,0.55)';
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     const panelW = 560;
-    const panelH = 680;
+    const panelH = 740;
     const px = VIEW_WIDTH / 2 - panelW / 2;
     const py = VIEW_HEIGHT / 2 - panelH / 2;
     ctx.fillStyle = '#f3e6c8';
@@ -1187,8 +1305,9 @@ export function createRenderer(canvas) {
       'Deer flee — hunt them for venison. Bears prowl from night 3.',
       'Blizzard: find fire or shelter, or the cold bites twice as hard.',
       'Chest: store surplus food with E. Torch posts scare wolves.',
-      'Eat: press 3 for berries, 4 for cooked meat, 6 for fish, 7 for cooked fish.',
-      'Heal: press 5 for a bandage.',
+      'Eat: 3 berries, 4 cooked meat, 6 fish, 7 cooked fish, 9 venison. Heal: 5 bandage.',
+      'Bow: craft at a workbench, fletch arrows, click far away to shoot.',
+      'Stags are too fast to chase down — only a bow brings one down.',
       'Warmth: stand by the campfire at night or in the rain.',
       'Hunger: eat before it hits zero, or your health drains.',
       'Wolves hunt at night and fear firelight. Boars charge if cornered.',
@@ -1253,6 +1372,7 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'left';
     drawGhost(game.crafting, camera);
     drawFishing(game);
+    drawArrows(game);
     drawLighting(game);
     drawRain(game);
     drawBlizzard(game);

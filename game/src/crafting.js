@@ -1,7 +1,7 @@
 // Crafting and building: recipes turn gathered wood, stone, berries and herbs
 // into the things that answer the night — fire, light, walls, food, medicine.
 // Building places a ghost on the grid with the mouse and spends the cost.
-import { RECIPES } from './config.js';
+import { RECIPES, ARROWS_PER_CRAFT } from './config.js';
 
 export function createCrafting(playerApi, world, audio) {
   const state = { open: false, tab: 'craft', selectedBuild: null, ghostX: 0, ghostY: 0, ghostValid: false, message: '' };
@@ -57,6 +57,13 @@ export function createCrafting(playerApi, world, audio) {
     } else if (key === 'warmCloak') {
       playerApi.player.hasCloak = true;
       state.message = 'Warm cloak crafted — the night cold bites half as hard.';
+    } else if (key === 'bow') {
+      playerApi.player.hasBow = true;
+      state.message = 'Hunting bow crafted — click far away to loose an arrow.';
+    } else if (key === 'arrows') {
+      playerApi.player.arrows += ARROWS_PER_CRAFT;
+      playerApi.player.arrowsFletched += ARROWS_PER_CRAFT;
+      state.message = `Fletched ${ARROWS_PER_CRAFT} arrows — ${playerApi.player.arrows} in the quiver.`;
     } else if (key === 'waterskin') {
       playerApi.player.hasWaterskin = true;
       playerApi.player.waterskinWater = 0;

@@ -65,6 +65,14 @@ export const BEAR_SPEED = 130;
 export const BEAR_NIGHT = 3;
 export const VENISON_HUNGER = 26;
 export const COOKED_VENISON_HUNGER = 44;
+export const STAG_HEALTH = 60;
+export const STAG_SPEED = 235;
+export const STAG_FLEE_RANGE = 260;
+export const BOW_DAMAGE = 30;
+export const BOW_RANGE = 560;
+export const ARROW_SPEED = 900;
+export const ARROW_COOLDOWN = 0.5;
+export const ARROWS_PER_CRAFT = 3;
 export const AXE_DAMAGE = 25;
 export const AXE_DAMAGE_UPGRADED = 38;
 export const MEAT_HUNGER = 34;
@@ -86,6 +94,8 @@ export const RECIPES = {
   fishingRod: { name: 'Fishing Rod', cost: { wood: 2, herb: 2 }, needsWorkbench: true, desc: 'Fish the pond — press E at the water\'s edge.' },
   stoneSpear: { name: 'Stone Spear', cost: { wood: 3, stone: 4 }, needsWorkbench: true, desc: 'Long reach, 50 damage. The alpha fears it.' },
   warmCloak: { name: 'Warm Cloak', cost: { pelt: 1, herb: 2 }, needsWorkbench: true, desc: 'Alpha pelt cloak — halves night cold.' },
+  bow: { name: 'Hunting Bow', cost: { wood: 3, herb: 2 }, needsWorkbench: true, desc: 'Ranged hunting — click far to shoot.' },
+  arrows: { name: 'Arrows ×3', cost: { wood: 1, stone: 1 }, desc: 'Fletch 3 arrows — every shot spends one.' },
   cookedFish: { name: 'Cooked Fish', cost: { fish: 1 }, needsFire: true, desc: 'Needs a campfire nearby. Restores 40 hunger.' },
   waterskin: { name: 'Waterskin', cost: { wood: 1, herb: 2 }, needsWorkbench: true, desc: 'Carry water — fill at the pond (E), drink with 8.' },
   hoe: { name: 'Stone Hoe', cost: { wood: 2, stone: 2 }, needsWorkbench: true, desc: 'Till soil plots (E) to plant seeds and grow food.' },
@@ -93,7 +103,7 @@ export const RECIPES = {
   chest: { name: 'Storage Chest', cost: { wood: 6, stone: 2 }, build: 'chest', desc: 'Store surplus food with E — take it back the same way.' },
   torchPost: { name: 'Torch Post', cost: { wood: 3, stone: 1 }, build: 'torchPost', desc: 'Permanent light that scares wolves like a campfire.' },
 };
-export const RESOURCE_NAMES = { wood: 'Wood', stone: 'Stone', berry: 'Berries', herb: 'Herbs', meat: 'Raw Meat', fish: 'Fish', pelt: 'Wolf Pelt', venison: 'Venison', hide: 'Bear Hide', seedBerry: 'Berry Seeds', seedHerb: 'Herb Seeds' };
+export const RESOURCE_NAMES = { wood: 'Wood', stone: 'Stone', berry: 'Berries', herb: 'Herbs', meat: 'Raw Meat', fish: 'Fish', pelt: 'Wolf Pelt', venison: 'Venison', hide: 'Bear Hide', seedBerry: 'Berry Seeds', seedHerb: 'Herb Seeds', arrow: 'Arrows' };
 export const QUESTS = [
   { id: 'wood5', text: 'Gather 5 wood' },
   { id: 'fire', text: 'Light your first campfire' },
@@ -109,4 +119,7 @@ export const QUESTS = [
   { id: 'plant', text: 'Plant your first crop' },
   { id: 'deer', text: 'Hunt a deer' },
   { id: 'torchPost', text: 'Build a torch post' },
+  { id: 'bow', text: 'Craft a hunting bow' },
+  { id: 'arrows', text: 'Fletch a bundle of arrows' },
+  { id: 'stag', text: 'Bring down a stag' },
 ];

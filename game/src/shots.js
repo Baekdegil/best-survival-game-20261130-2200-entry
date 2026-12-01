@@ -28,6 +28,9 @@ function giveStockedInventory(game) {
   p.hasSpear = true;
   p.hasCloak = true;
   p.hasHoe = true;
+  p.hasBow = true;
+  p.arrows = 5;
+  p.arrowsFletched = 3;
   p.hasWaterskin = true;
   p.waterskinWater = 2;
   p.thirst = 82;
@@ -146,7 +149,7 @@ export function stageShot(name, game, helpers) {
     // then build a workbench, craft a fishing rod, walk to the pond, cast,
     // reel in a fish on the bite, and cook it at a campfire.
     world.state.timeOfDay = 0.12;
-    const audioStub = { chop() {}, pickup() {} };
+    const audioStub = { chop() {}, pickup() {}, bowShoot() {}, hit() {} };
     function nearestOfKind(kind) {
       let best = null;
       let bestDistance = Infinity;
@@ -159,7 +162,7 @@ export function stageShot(name, game, helpers) {
     }
     function walkAndGather(kind, want) {
       for (let i = 0; i < 900; i += 1) {
-        const have = kind === 'tree' ? game.player.inventory.wood : game.player.inventory.herb;
+        const have = kind === 'tree' ? game.player.inventory.wood : kind === 'rock' ? game.player.inventory.stone : game.player.inventory.herb;
         if (have >= want) return;
         const target = nearestOfKind(kind);
         if (target === null) return;
@@ -220,12 +223,77 @@ export function stageShot(name, game, helpers) {
       game.world.addBuilding('campfire', game.player.x + 60, game.player.y + 30);
       game.crafting.craft('cookedFish');
     }
+    // The bow: top up wood and herbs, build a workbench by the pond, craft
+    // the bow and a bundle of arrows, then hunt the nearest stag — two
+    // arrows bring one down, and it flees too fast to catch on foot.
+    let stagHunted = false;
+    walkAndGather('tree', 8);
+    walkAndGather('herb', 6);
+    walkAndGather('rock', 4);
+    game.world.addBuilding('workbench', game.player.x - 60, game.player.y + 30);
+    const bowCrafted = game.crafting.craft('bow');
+    const arrowsCrafted = game.crafting.craft('arrows');
+    if (bowCrafted && arrowsCrafted) {
+      const demoEvents = {
+        crowCaw() {},
+        spikeHit() {},
+        creatureDown(creature) {
+          if (creature.kind === 'stag') {
+            game.player.stagSlain += 1;
+            game.player.score += 50;
+            game.playerApi.addItem('venison', 3);
+            game.playerApi.addItem('hide', 1);
+          }
+        },
+        creatureAttack() {},
+      };
+      // Aim where the stag will be when the arrow arrives: sample its
+      // velocity over a fifth of a second and lead by the flight time.
+      function leadAim(stag) {
+        const x0 = stag.x;
+        const y0 = stag.y;
+        for (let k = 0; k < 12; k += 1) {
+          game.creatures.step(1 / 60, game.player, world, demoEvents);
+          world.step(1 / 60);
+        }
+        const vx = (stag.x - x0) / 0.2;
+        const vy = (stag.y - y0) / 0.2;
+        const distance = Math.hypot(stag.x - game.player.x, stag.y - game.player.y);
+        const flight = distance / 900;
+        return { x: stag.x + vx * flight, y: stag.y + vy * flight };
+      }
+      for (let i = 0; i < 1200 && !stagHunted; i += 1) {
+        const stag = game.creatures.creatures.find((c) => c.kind === 'stag' && c.alive);
+        if (!stag) break;
+        const dx = stag.x - game.player.x;
+        const dy = stag.y - game.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 400) {
+          game.player.x += (dx / distance) * 3.9;
+          game.player.y += (dy / distance) * 3.9;
+          game.creatures.step(1 / 60, game.player, world, demoEvents);
+          world.step(1 / 60);
+        } else {
+          const aim = leadAim(stag);
+          game.archery.shoot(aim.x, aim.y);
+          for (let j = 0; j < 60; j += 1) {
+            game.archery.step(1 / 60, demoEvents);
+            game.creatures.step(1 / 60, game.player, world, demoEvents);
+            world.step(1 / 60);
+            if (game.player.stagSlain >= 1) break;
+          }
+          if (game.player.stagSlain >= 1) stagHunted = true;
+          else if (game.player.arrows <= 0) break;
+        }
+      }
+    }
     placePlayerNearFire(game);
-    game.addMessage(crafted && rodCrafted && caught ? 'Demo: torch, rod, waterskin filled at the pond, a fish caught and cooked.' : 'Demo: gathered wood and herbs, crafted a torch.');
+    game.addMessage(crafted && rodCrafted && caught && stagHunted ? 'Demo: torch, rod, waterskin filled at the pond, a fish caught and cooked, bow crafted, stag hunted.' : 'Demo: gathered wood and herbs, crafted a torch.');
   } else {
-    // Cover: daytime at the pond's edge in the pine grove — the player is
-    // fishing (bobber in the water, bite on), cloak on and spear in hand,
-    // with the camp, workbench and walls behind and a wolf at the treeline.
+    // Cover: daytime at the pond's edge in the pine grove — the player has
+    // the hunting bow drawn on a great stag grazing across the pond, an
+    // arrow already in flight, with the camp, workbench, farm plots and
+    // the rest of the vale's life behind.
     world.state.timeOfDay = 0.22;
     world.state.weather = 'clear';
     world.state.rainIntensity = 0;
@@ -241,18 +309,31 @@ export function stageShot(name, game, helpers) {
     game.player.y = pond.y - 40;
     game.player.facing = 1;
     game.player.hasRod = true;
-    game.player.hasSpear = true;
+    // No spear in the cover — the hunting bow is the weapon in hand.
+    game.player.hasSpear = false;
     game.player.hasCloak = true;
-    game.fishing.startFishing();
-    game.fishing.state.bite = true;
-    game.fishing.state.biteTimer = 1.5;
+    game.player.hasBow = true;
+    game.player.arrows = 5;
     // A tilled farm beside the camp: one crop grown and ready, one
     // sprouting, one plot freshly tilled.
     game.farming.stagePlot(1700, 1420, 'seedBerry', 160);
     game.farming.stagePlot(1764, 1420, 'seedHerb', 90);
     game.farming.stagePlot(1700, 1484, null, 0);
-    const deer1 = game.creatures.spawn('deer', 2180, 1500);
-    deer1.state = 'wander';
+    // The stag grazes in clear ground south of the pond, an arrow already
+    // on its way across the water.
+    const stag = game.creatures.spawn('stag', 2250, 1450);
+    stag.state = 'wander';
+    const arrowDx = stag.x - game.player.x;
+    const arrowDy = stag.y - game.player.y;
+    const arrowDistance = Math.hypot(arrowDx, arrowDy);
+    game.archery.state.arrows.push({
+      x: game.player.x + (arrowDx / arrowDistance) * 240,
+      y: game.player.y + (arrowDy / arrowDistance) * 240,
+      vx: (arrowDx / arrowDistance) * 900,
+      vy: (arrowDy / arrowDistance) * 900,
+      travelled: 240,
+      maxRange: 560,
+    });
     const deer2 = game.creatures.spawn('deer', 1560, 1480);
     deer2.state = 'wander';
     const wolf = game.creatures.spawn('wolf', game.player.x + 330, game.player.y - 190);
@@ -263,7 +344,9 @@ export function stageShot(name, game, helpers) {
     game.completeQuest('fire', 'Light your first campfire');
     game.completeQuest('workbench', 'Build a workbench');
     game.completeQuest('fish', 'Catch your first fish');
-    game.addMessage('Day 1 — fishing at the pond. BITE! Press E to reel it in.');
+    game.completeQuest('bow', 'Craft a hunting bow');
+    game.completeQuest('arrows', 'Fletch a bundle of arrows');
+    game.addMessage('Day 1 — a great stag grazes across the pond. Loose an arrow!');
   }
   helpers.updateCamera();
   game.camera.x = Math.max(0, Math.min(WORLD_WIDTH - 1280, game.player.x - 640));
