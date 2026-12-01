@@ -57,6 +57,16 @@ export function createCrafting(playerApi, world, audio) {
     } else if (key === 'warmCloak') {
       playerApi.player.hasCloak = true;
       state.message = 'Warm cloak crafted — the night cold bites half as hard.';
+    } else if (key === 'waterskin') {
+      playerApi.player.hasWaterskin = true;
+      playerApi.player.waterskinWater = 0;
+      state.message = 'Waterskin crafted — fill it at the pond (E), drink with 8.';
+    } else if (key === 'hoe') {
+      playerApi.player.hasHoe = true;
+      state.message = 'Stone hoe crafted — till soil with E, then plant seeds.';
+    } else if (key === 'cookedVenison') {
+      playerApi.addItem('cookedVenison', 1);
+      state.message = 'Cooked venison — restores 44 hunger.';
     } else if (key === 'cookedFish') {
       playerApi.addItem('cookedFish', 1);
       state.message = 'Cooked fish — restores 40 hunger.';

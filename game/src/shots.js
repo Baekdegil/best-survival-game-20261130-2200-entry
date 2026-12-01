@@ -14,14 +14,23 @@ function giveStockedInventory(game) {
   p.inventory.meat = 2;
   p.inventory.fish = 3;
   p.inventory.pelt = 1;
+  p.inventory.venison = 1;
+  p.inventory.hide = 1;
+  p.inventory.seedBerry = 4;
+  p.inventory.seedHerb = 2;
   p.cookedMeat = 2;
   p.cookedFish = 1;
+  p.cookedVenison = 1;
   p.bandages = 1;
   p.hasAxe = true;
   p.hasTorch = true;
   p.hasRod = true;
   p.hasSpear = true;
   p.hasCloak = true;
+  p.hasHoe = true;
+  p.hasWaterskin = true;
+  p.waterskinWater = 2;
+  p.thirst = 82;
   p.woodGathered = 12;
   p.fishCaught = 1;
 }
@@ -55,26 +64,34 @@ function placePlayerNearFire(game) {
 export function stageShot(name, game, helpers) {
   const world = game.world;
   if (name === 'night') {
-    // Night 2: the alpha wolf hunts, torch lit, cloak on, spear in hand.
-    world.state.day = 2;
+    // Night 3: a blizzard howls in, a bear prowls, torch posts burn —
+    // the alpha's night is over, the bear's has begun.
+    world.state.day = 3;
     world.state.timeOfDay = 0.75;
-    world.state.weather = 'clear';
+    world.state.weather = 'blizzard';
     world.state.rainIntensity = 0;
-    world.state.fog = 0;
+    world.state.fog = 0.5;
+    world.state.wind = 1.4;
+    world.state.weatherTimer = 60;
     giveStockedInventory(game);
     game.player.hunger = 28;
     game.player.health = 62;
+    game.player.warmth = 48;
+    game.player.thirst = 55;
     game.player.torchLit = true;
     buildCamp(game, true, false);
+    game.world.addBuilding('torchPost', game.world.state.clearing.x - 190, game.world.state.clearing.y - 130);
+    game.world.addBuilding('torchPost', game.world.state.clearing.x + 200, game.world.state.clearing.y - 110);
+    game.world.addBuilding('chest', game.world.state.clearing.x + 150, game.world.state.clearing.y + 120);
     placePlayerNearFire(game);
-    const alpha = game.boss.spawnAlpha(2, game.player.x, game.player.y);
-    if (alpha) { alpha.x = game.player.x + 260; alpha.y = game.player.y - 140; alpha.state = 'hunt'; }
+    const bear = game.creatures.spawnBear(3, game.player.x, game.player.y);
+    if (bear) { bear.x = game.player.x + 280; bear.y = game.player.y - 150; bear.state = 'hunt'; }
     const wolf1 = game.creatures.spawn('wolf', game.player.x + 200, game.player.y - 120);
     wolf1.state = 'hunt';
     const wolf2 = game.creatures.spawn('wolf', game.player.x - 190, game.player.y + 130);
     wolf2.state = 'hunt';
-    game.addMessage('Night 2 — the ALPHA WOLF hunts! It does not fear fire.');
-    game.addMessage('Hunger is low — eat before it hits zero.');
+    game.addMessage('Night 3 — a blizzard howls in. A BEAR prowls the dark!');
+    game.addMessage('Torch posts hold the wolves back — the bear does not care.');
   } else if (name === 'craft') {
     world.state.timeOfDay = 0.15;
     world.state.weather = 'clear';
@@ -103,20 +120,26 @@ export function stageShot(name, game, helpers) {
     game.completeQuest('fish', 'Catch your first fish');
     game.addMessage('Workbench built — rod, spear and cloak unlocked.');
   } else if (name === 'storm') {
-    world.state.timeOfDay = 0.58;
-    world.state.weather = 'rain';
-    world.state.rainIntensity = 0.9;
-    world.state.fog = 0.3;
+    world.state.timeOfDay = 0.66;
+    world.state.weather = 'blizzard';
+    world.state.rainIntensity = 0;
+    world.state.fog = 0.5;
+    world.state.wind = 1.6;
+    world.state.weatherTimer = 60;
     giveStockedInventory(game);
     buildCamp(game, true, true);
+    game.world.addBuilding('torchPost', game.world.state.clearing.x + 210, game.world.state.clearing.y + 60);
     placePlayerNearFire(game);
-    const boar = game.creatures.spawn('boar', game.player.x + 320, game.player.y - 60);
+    const boar = game.creatures.spawn('boar', game.player.x + 20, game.player.y - 190);
     boar.state = 'charge';
-    const wolf = game.creatures.spawn('wolf', game.player.x - 380, game.player.y - 180);
+    const wolf = game.creatures.spawn('wolf', game.player.x + 160, game.player.y + 180);
     wolf.state = 'hunt';
-    game.player.warmth = 54;
-    game.addMessage('Rain at dusk — the fire is your only warmth.');
-    game.addMessage('A boar charges the walls!');
+    const bear = game.creatures.spawnBear(3, game.player.x, game.player.y);
+    if (bear) { bear.x = 1200; bear.y = 1130; bear.state = 'hunt'; }
+    game.player.warmth = 40;
+    game.player.thirst = 60;
+    game.addMessage('Blizzard at night — the fire is your only warmth.');
+    game.addMessage('A boar charges the walls through the snow!');
   } else if (name === 'demo') {
     // A short scripted play-through using the real step function: walk to the
     // nearest tree, chop it, pick herbs from the nearest patch, craft a torch,
@@ -135,7 +158,7 @@ export function stageShot(name, game, helpers) {
       return best === null ? null : { resource: best, distance: bestDistance };
     }
     function walkAndGather(kind, want) {
-      for (let i = 0; i < 600; i += 1) {
+      for (let i = 0; i < 900; i += 1) {
         const have = kind === 'tree' ? game.player.inventory.wood : game.player.inventory.herb;
         if (have >= want) return;
         const target = nearestOfKind(kind);
@@ -143,23 +166,30 @@ export function stageShot(name, game, helpers) {
         const dx = target.resource.x - game.player.x;
         const dy = target.resource.y - game.player.y;
         const distance = Math.hypot(dx, dy);
-        if (distance > 70) {
+        if (distance > 30) {
           game.player.x += (dx / distance) * 3.9;
           game.player.y += (dy / distance) * 3.9;
         } else {
           // The live loop decays this in player step; the demo decays it here.
           game.player.gatherCooldown = 0;
-          game.playerApi.gatherNearest(world, audioStub);
+          const gathered = game.playerApi.gatherNearest(world, audioStub);
+          // If a different resource was nearer, step right onto the target
+          // so the next gather takes the kind we came for.
+          if (gathered !== null && gathered.kind !== kind) {
+            game.player.x += (dx / Math.max(1, distance)) * 10;
+            game.player.y += (dy / Math.max(1, distance)) * 10;
+          }
         }
         world.step(1 / 60);
       }
     }
-    walkAndGather('tree', 4);
-    walkAndGather('herb', 3);
+    walkAndGather('tree', 5);
+    walkAndGather('herb', 5);
     const crafted = game.crafting.craft('torch');
-    // Workbench, then the fishing rod, then the pond.
+    // Workbench, then the fishing rod and a waterskin, then the pond.
     game.world.addBuilding('workbench', game.player.x + 90, game.player.y + 40);
     const rodCrafted = game.crafting.craft('fishingRod');
+    const skinCrafted = game.crafting.craft('waterskin');
     const pond = world.state.pond;
     for (let i = 0; i < 900; i += 1) {
       if (game.fishing.atPondEdge(game.player.x, game.player.y)) break;
@@ -169,6 +199,12 @@ export function stageShot(name, game, helpers) {
       game.player.x += (dx / distance) * 3.9;
       game.player.y += (dy / distance) * 3.9;
       world.step(1 / 60);
+    }
+    // Fill the waterskin and drink at the pond — a v3 system, live.
+    let drank = false;
+    if (skinCrafted) {
+      const drinkResult = game.water.interactAtPond();
+      drank = drinkResult !== null;
     }
     let caught = false;
     if (rodCrafted) {
@@ -185,7 +221,7 @@ export function stageShot(name, game, helpers) {
       game.crafting.craft('cookedFish');
     }
     placePlayerNearFire(game);
-    game.addMessage(crafted && rodCrafted && caught ? 'Demo: torch, rod, a fish caught and cooked.' : 'Demo: gathered wood and herbs, crafted a torch.');
+    game.addMessage(crafted && rodCrafted && caught ? 'Demo: torch, rod, waterskin filled at the pond, a fish caught and cooked.' : 'Demo: gathered wood and herbs, crafted a torch.');
   } else {
     // Cover: daytime at the pond's edge in the pine grove — the player is
     // fishing (bobber in the water, bite on), cloak on and spear in hand,
@@ -210,6 +246,15 @@ export function stageShot(name, game, helpers) {
     game.fishing.startFishing();
     game.fishing.state.bite = true;
     game.fishing.state.biteTimer = 1.5;
+    // A tilled farm beside the camp: one crop grown and ready, one
+    // sprouting, one plot freshly tilled.
+    game.farming.stagePlot(1700, 1420, 'seedBerry', 160);
+    game.farming.stagePlot(1764, 1420, 'seedHerb', 90);
+    game.farming.stagePlot(1700, 1484, null, 0);
+    const deer1 = game.creatures.spawn('deer', 2180, 1500);
+    deer1.state = 'wander';
+    const deer2 = game.creatures.spawn('deer', 1560, 1480);
+    deer2.state = 'wander';
     const wolf = game.creatures.spawn('wolf', game.player.x + 330, game.player.y - 190);
     wolf.state = 'hunt';
     const boar = game.creatures.spawn('boar', game.player.x - 340, game.player.y + 130);

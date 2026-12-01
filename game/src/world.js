@@ -124,6 +124,70 @@ export function createWorld() {
     }
     return best === null ? null : { building: best, distance: bestDistance };
   }
+  // The nearest light that scares wolves: a lit campfire or a torch post.
+  function nearestLight(x, y) {
+    let best = null;
+    let bestDistance = Infinity;
+    for (const building of state.buildings) {
+      if (building.kind === 'campfire' && !building.lit) continue;
+      if (building.kind !== 'campfire' && building.kind !== 'torchPost') continue;
+      const distance = Math.hypot(building.x - x, building.y - y);
+      if (distance < bestDistance) { bestDistance = distance; best = building; }
+    }
+    return best === null ? null : { building: best, distance: bestDistance };
+  }
+  // E at a storage chest: with food in your pack, store it all; with an
+  // empty pack, take the stored food back. Returns a message, or null
+  // when no chest is close enough.
+  const CHEST_FOOD_KINDS = ['berry', 'herb', 'meat', 'fish', 'venison'];
+  function chestStoredTotal(building) {
+    let total = 0;
+    for (const kind of CHEST_FOOD_KINDS) total += building.storage[kind] || 0;
+    total += building.storage.cookedMeat || 0;
+    total += building.storage.cookedFish || 0;
+    total += building.storage.cookedVenison || 0;
+    return total;
+  }
+  function interactChest(playerApi) {
+    const player = playerApi.player;
+    let chest = null;
+    for (const building of state.buildings) {
+      if (building.kind === 'chest' && Math.hypot(building.x - player.x, building.y - player.y) < 90) { chest = building; break; }
+    }
+    if (chest === null) return null;
+    let carried = 0;
+    for (const kind of CHEST_FOOD_KINDS) carried += player.inventory[kind] || 0;
+    carried += player.cookedMeat + player.cookedFish + player.cookedVenison;
+    if (carried > 0) {
+      for (const kind of CHEST_FOOD_KINDS) {
+        chest.storage[kind] = (chest.storage[kind] || 0) + (player.inventory[kind] || 0);
+        player.inventory[kind] = 0;
+      }
+      chest.storage.cookedMeat = (chest.storage.cookedMeat || 0) + player.cookedMeat;
+      chest.storage.cookedFish = (chest.storage.cookedFish || 0) + player.cookedFish;
+      chest.storage.cookedVenison = (chest.storage.cookedVenison || 0) + player.cookedVenison;
+      player.cookedMeat = 0;
+      player.cookedFish = 0;
+      player.cookedVenison = 0;
+      player.score += 5;
+      return `Stored ${carried} food in the chest.`;
+    }
+    const stored = chestStoredTotal(chest);
+    if (stored > 0) {
+      for (const kind of CHEST_FOOD_KINDS) {
+        player.inventory[kind] = (player.inventory[kind] || 0) + (chest.storage[kind] || 0);
+        chest.storage[kind] = 0;
+      }
+      player.cookedMeat += chest.storage.cookedMeat || 0;
+      player.cookedFish += chest.storage.cookedFish || 0;
+      player.cookedVenison += chest.storage.cookedVenison || 0;
+      chest.storage.cookedMeat = 0;
+      chest.storage.cookedFish = 0;
+      chest.storage.cookedVenison = 0;
+      return `Took ${stored} food back from the chest.`;
+    }
+    return 'The chest is empty — bring food to store it.';
+  }
   function addFloat(x, y, text, color) {
     state.floats.push({ x, y, text, color, life: 1.1 });
   }
@@ -136,7 +200,15 @@ export function createWorld() {
     state.weatherTimer -= dt;
     if (state.weatherTimer <= 0) {
       const roll = random();
-      if (state.day === 1 && state.timeOfDay > 0.5 && state.timeOfDay < 0.7) {
+      // From night 3 a blizzard can roll in at night: heavy snow, howling
+      // wind gusts, and cold that bites harder than rain.
+      if (state.day >= 3 && (state.timeOfDay >= 0.62 || state.timeOfDay < 0.02) && roll < 0.22) {
+        state.weather = 'blizzard';
+        state.rainIntensity = 0;
+        state.fog = 0.5;
+        state.weatherTimer = 30 + random() * 25;
+        state.wind = 1.2 + random() * 0.6;
+      } else if (state.day === 1 && state.timeOfDay > 0.5 && state.timeOfDay < 0.7) {
         state.weather = 'rain';
         state.rainIntensity = 0.8;
         state.weatherTimer = 45;
@@ -158,7 +230,13 @@ export function createWorld() {
     }
     if (state.weather === 'rain') state.rainIntensity = Math.min(1, state.rainIntensity + dt * 0.1);
     else state.rainIntensity = Math.max(0, state.rainIntensity - dt * 0.2);
+    if (state.weather === 'blizzard') {
+      // Wind gusts: the blizzard howls in waves.
+      state.wind = 1.2 + Math.sin(state.elapsed * 0.7) * 0.7;
+      state.fog = Math.max(state.fog, 0.45);
+    }
     if (state.weather !== 'fog') state.fog = Math.max(0, state.fog - dt * 0.05);
+    if (state.weather === 'blizzard') state.fog = Math.max(state.fog, 0.45);
     if (isDusk() && state.weather === 'clear') state.fog = Math.max(state.fog, 0.25);
   }
   function step(dt) {
@@ -204,7 +282,8 @@ export function createWorld() {
     return { crossedDawn, isNight: isNight(), daylight: daylight() };
   }
   function addBuilding(kind, x, y) {
-    const building = { kind, x, y, lit: kind === 'campfire', fuel: 100, flicker: 1, health: kind === 'wall' ? 120 : 100, sheltered: false };
+    const building = { kind, x, y, lit: kind === 'campfire' || kind === 'torchPost', fuel: 100, flicker: 1, health: kind === 'wall' ? 120 : 100, sheltered: false };
+    if (kind === 'chest') building.storage = {};
     if (kind === 'shelter') {
       for (const other of state.buildings) {
         if (other.kind === 'campfire' && Math.hypot(other.x - x, other.y - y) < 220) other.sheltered = true;
@@ -235,7 +314,7 @@ export function createWorld() {
     return best === null ? null : { resource: best, distance: bestDistance };
   }
   return {
-    state, isNight, isDusk, daylight, nearestFire, addFloat, burst, step,
+    state, isNight, isDusk, daylight, nearestFire, nearestLight, interactChest, chestStoredTotal, addFloat, burst, step,
     addBuilding, buildingAt, resourceAt,
     campfireLightRadius: CAMPFIRE_LIGHT_RADIUS,
   };

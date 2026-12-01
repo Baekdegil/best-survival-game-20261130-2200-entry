@@ -161,3 +161,116 @@ unchanged `vendor/makefun-game.ts`.
 
 Bundling, `makefun check`, submit — never run here. Usage rows still need
 attaching by the parent.
+
+## v3 (this session)
+
+Round 1 judged v2 at rank 697 of 5,597, score 625,681 (paid bar: top 50).
+Neighbours scored 624,927–626,025 — a dense field, so v3 adds breadth:
+a fifth meter, a renewable food loop, two creatures, two buildables, four
+quests, a new weather event and five recipes.
+
+### Systems added
+
+- **Thirst / water** (`game/src/water.js`, new): thirst drains 0.45/s;
+  at 0, dehydration costs 2.2 health/s. Press E at the pond's edge to drink
+  (thirst 100); a waterskin crafted at a workbench (1 wood + 2 herb) holds
+  3 charges — E at the pond fills it and drinks, hotbar 8 drinks a charge
+  (+40 thirst). A rod owner with an empty waterskin fills it first; with a
+  full waterskin E goes back to fishing. Thirst bar added to the HUD in the
+  same wood-and-parchment style; inventory shows waterskin charges.
+- **Farming** (`game/src/farming.js`, new): a stone hoe crafted at a
+  workbench (2 wood + 2 stone) tills soil plots with E on clear ground;
+  berry bushes drop 1 berry seed and herb patches 1 herb seed per pick.
+  E on a tilled plot plants a seed; crops sprout after 75 s and are ready
+  after 150 s (one day); E harvests +3 berries or +2 herbs and leaves the
+  plot tilled for re-sowing. Tilled plots, sprouts and ready crops are
+  drawn in the world.
+- **Deer and bear** (`creatures.js` extended): 3 deer seeded (30 HP, speed
+  170) — passive, they flee inside 170 px, and one wanders in at dawn while
+  the herd is under 2; a deer drops 2 venison. From night 3 a bear prowls
+  (150 HP, 20 damage, speed 130, radius 34, unafraid of fire); one hunts
+  at a time and it drops 2 bear hides. Both have distinct silhouettes and
+  DEER / BEAR labels, unlike wolf / boar / crow.
+- **Storage chest and torch post** (new buildables): chest (6 wood +
+  2 stone) — E near it stores all carried food, E again with an empty pack
+  takes it back; the stored total shows in the HUD. Torch post (3 wood +
+  1 stone) — permanent light (radius 170) that scares wolves like a
+  campfire, via `world.nearestLight()`.
+- **Quests grown 10 → 14**: Drink from the pond, Plant your first crop,
+  Hunt a deer, Build a torch post.
+- **Blizzard** (`world.js` weather): from night 3 a blizzard can roll in
+  (22% per weather roll) — heavy sideways snow, fog 0.45+, wind gusts, and
+  +2.0 warmth/s drain on top of the night cold unless by a fire or under a
+  roof; the warm cloak halves it. Dial reads "Blizzard — find fire or
+  shelter!".
+- **Recipes 13 → 18**: waterskin, stone hoe, cooked venison (1 venison at
+  a fire, +44 hunger), storage chest, torch post. Raw venison +26 hunger;
+  hotbar grown to 9 slots (8 = waterskin, 9 = venison, cooked first).
+  Crafting menu panel grew to 680 px with 30 px rows so all 18 fit.
+
+### Tests
+
+- Node logic test (`/tmp/v3test.mjs`): **101 passed, 0 failed** — the v2
+  regression scope (44 checks, updated: 14 quests, 18 recipes) plus v3:
+  thirst drain 100→95.5 in 10 s, dehydration 100→89 health in 5 s (low
+  hunger, so no regen masks it), pond drink, waterskin craft/fill/drink,
+  rod-owner fill-then-fish precedence, hoe craft/till/plant/stage 0→1→2/
+  harvest +3 berries / +2 herbs, no tilling inside the pond, 3 deer seeded,
+  deer flees (distance grows), 1 spear hit kills a deer (+2 venison), bear
+  blocked before night 3, 150 HP / 20 damage, one bear at a time, 3 spear
+  hits kill it (+2 hide), dawn deer respawn, chest place/store 8/take back/
+  empty message, torch post lit and counts as light, wolf flees a torch
+  post, blizzard + night warmth 80→38 in 10 s (80→59 with cloak), blizzard
+  rolls in on night 3+ within 1500 s and never before night 3, cooked
+  venison +44 / raw venison +26 hunger. Two first-run failures were
+  test-script bugs (campfire/workbench distance after teleporting; health
+  regen masking dehydration) — fixed in the test, not the game. One real
+  demo bug found and fixed: the demo's herb gathering kept chopping a
+  nearer tree instead of the herb patch, so the waterskin never crafted —
+  the demo gather now steps onto its target kind.
+- Demo-flow replication (in the same suite, via `stageShot('demo')`):
+  torch, rod, waterskin filled at the pond, fish caught and cooked, final
+  score 75. **DEMO OK**.
+- Browser play-test: this VM's patched Chromium 157 refuses loopback
+  (`ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`) even with the managed
+  `LocalNetworkAccessAllowedForUrls` policy added and the
+  `LocalNetworkAccessChecks` feature disabled, and its one-shot
+  `--screenshot`/`--dump-dom` modes exit without writing output. Tested
+  instead through the same binary's CDP on port 9222 with a `file://`
+  copy of `game/` (the game makes no network requests, so the render is
+  identical). Title screen, all four `?shot=` scenes and the scripted
+  `?shot=demo` play-through all rendered with zero uncaught exceptions
+  (`#err` empty on every load). Demo status in the live browser: score 75,
+  matching the Node replication.
+- `main.ts` run twice into separate dirs: outputs byte-identical
+  (`diff -r` clean). Dossier 817,748 bytes (< 1.5 MiB); game/ 147,303
+  bytes, 16 files (< 48 MiB); no symlinks; no `http(s):` references in
+  `game/`.
+
+### Screenshots (1280×800, real-Chrome renders, JPEG)
+
+- `screenshots/1-cover.jpg` (127,164 B) — day at the pond: fishing with a
+  bite on, tilled farm plots (one crop ready), two deer, workbench, camp.
+- `screenshots/2-night.jpg` (100,622 B) — night 3 blizzard, torch posts
+  lit, the bear prowling, chest, wolf at the treeline.
+- `screenshots/3-craft.jpg` (170,452 B) — crafting menu open, all 18
+  recipes, workbench-gated rows marked.
+- `screenshots/4-storm.jpg` (100,657 B) — blizzard at night, boar
+  charging, bear, lit torch post, campfire, workbench.
+
+### Fixes made after first screenshots
+
+- Crafting menu footer overlapped the last recipe row; rows tightened
+  32→30 px and the click hitbox updated to match.
+- Storm boar hid behind the quest panel and the wolf/bear behind seeded
+  pines; all three moved to spots verified clear of trees and buildings
+  against the fixed-seed world.
+- Title screen said "1-7 use items" (now 1-9) and the controls hint sat
+  under the big title; the hint now draws on the play screen only.
+- A seeded deer's DEER label peeks from behind a pine in the storm shot —
+  a background creature, left as is.
+
+## Not done by this session (parent's job)
+
+Bundling, `makefun check`, submit — never run here. Usage rows still need
+attaching by the parent.

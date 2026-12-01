@@ -1,7 +1,7 @@
 // The survivor: movement, gathering, hunger, health, warmth and stamina, the
 // inventory and the hotbar. Every survival pressure in the game runs through
 // here — hunger drains, cold bites at night, and being fed and warm heals.
-import { PLAYER_SPEED, PLAYER_SPRINT_MULTIPLIER, PLAYER_RADIUS, GATHER_RANGE, ATTACK_RANGE, ATTACK_COOLDOWN, WOOD_PER_CHOP, STONE_PER_MINE, BERRIES_PER_PICK, HERBS_PER_PICK, HUNGER_DRAIN_PER_SECOND, HUNGER_SPRINT_MULTIPLIER, HEALTH_REGEN_PER_SECOND, WARMTH_NIGHT_DRAIN, WARMTH_RAIN_DRAIN, WARMTH_FIRE_GAIN, AXE_DAMAGE, AXE_DAMAGE_UPGRADED, SPEAR_DAMAGE, SPEAR_RANGE, MEAT_HUNGER, BERRY_HUNGER, FISH_HUNGER, COOKED_FISH_HUNGER, BERRY_REGROW_SECONDS, CLOAK_NIGHT_DRAIN_MULTIPLIER, CLOAK_RAIN_DRAIN_MULTIPLIER, BANDAGE_HEAL, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
+import { PLAYER_SPEED, PLAYER_SPRINT_MULTIPLIER, PLAYER_RADIUS, GATHER_RANGE, ATTACK_RANGE, ATTACK_COOLDOWN, WOOD_PER_CHOP, STONE_PER_MINE, BERRIES_PER_PICK, HERBS_PER_PICK, HUNGER_DRAIN_PER_SECOND, HUNGER_SPRINT_MULTIPLIER, HEALTH_REGEN_PER_SECOND, WARMTH_NIGHT_DRAIN, WARMTH_RAIN_DRAIN, WARMTH_FIRE_GAIN, THIRST_DRAIN_PER_SECOND, DEHYDRATION_DAMAGE_PER_SECOND, BLIZZARD_WARMTH_DRAIN, AXE_DAMAGE, AXE_DAMAGE_UPGRADED, SPEAR_DAMAGE, SPEAR_RANGE, MEAT_HUNGER, BERRY_HUNGER, FISH_HUNGER, COOKED_FISH_HUNGER, VENISON_HUNGER, COOKED_VENISON_HUNGER, BERRY_REGROW_SECONDS, CLOAK_NIGHT_DRAIN_MULTIPLIER, CLOAK_RAIN_DRAIN_MULTIPLIER, BANDAGE_HEAL, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
 import { KIND_TREE, KIND_ROCK, KIND_BERRY, KIND_HERB } from './world.js';
 
 export function createPlayer(world) {
@@ -14,17 +14,23 @@ export function createPlayer(world) {
     health: 100,
     maxHealth: 100,
     hunger: 100,
+    thirst: 100,
     warmth: 100,
     stamina: 100,
-    inventory: { wood: 0, stone: 0, berry: 0, herb: 0, meat: 0, fish: 0, pelt: 0 },
+    inventory: { wood: 0, stone: 0, berry: 0, herb: 0, meat: 0, fish: 0, pelt: 0, venison: 0, hide: 0, seedBerry: 0, seedHerb: 0 },
     hasAxe: false,
     hasTorch: false,
     hasRod: false,
     hasSpear: false,
     hasCloak: false,
+    hasWaterskin: false,
+    waterskinWater: 0,
+    hasHoe: false,
+    drankPond: false,
     torchLit: false,
     cookedMeat: 0,
     cookedFish: 0,
+    cookedVenison: 0,
     bandages: 0,
     hotbar: 0,
     attackCooldown: 0,
@@ -34,6 +40,8 @@ export function createPlayer(world) {
     woodGathered: 0,
     fishCaught: 0,
     alphaSlain: 0,
+    deerSlain: 0,
+    bearSlain: 0,
     score: 0,
     kills: 0,
     wolvesDrivenOff: 0,
@@ -42,6 +50,7 @@ export function createPlayer(world) {
   function addItem(kind, amount) {
     if (kind === 'cookedMeat') { player.cookedMeat += amount; return; }
     if (kind === 'cookedFish') { player.cookedFish += amount; return; }
+    if (kind === 'cookedVenison') { player.cookedVenison += amount; return; }
     if (kind === 'bandage') { player.bandages += amount; return; }
     player.inventory[kind] = (player.inventory[kind] || 0) + amount;
   }
@@ -81,16 +90,18 @@ export function createPlayer(world) {
       if (resource.hits >= (resource.hitsLeft || 3)) { resource.alive = false; worldRef.burst(resource.x, resource.y - 10, '#8b98a1', 12); }
     } else if (resource.kind === KIND_BERRY) {
       addItem('berry', BERRIES_PER_PICK);
+      addItem('seedBerry', 1);
       player.score += 3;
-      worldRef.addFloat(resource.x, resource.y - 24, `+${BERRIES_PER_PICK} berries`, '#ff7a9e');
+      worldRef.addFloat(resource.x, resource.y - 24, `+${BERRIES_PER_PICK} berries +1 seed`, '#ff7a9e');
       worldRef.burst(resource.x, resource.y - 10, '#e5486f', 8);
       // The bush is spent for now — it sprouts again a day later.
       resource.alive = false;
       resource.regrowAt = worldRef.state.elapsed + BERRY_REGROW_SECONDS;
     } else if (resource.kind === KIND_HERB) {
       addItem('herb', HERBS_PER_PICK);
+      addItem('seedHerb', 1);
       player.score += 3;
-      worldRef.addFloat(resource.x, resource.y - 24, `+${HERBS_PER_PICK} herbs`, '#9fe870');
+      worldRef.addFloat(resource.x, resource.y - 24, `+${HERBS_PER_PICK} herbs +1 seed`, '#9fe870');
       worldRef.burst(resource.x, resource.y - 10, '#5da83c', 8);
       resource.alive = false;
     } else {
@@ -125,6 +136,8 @@ export function createPlayer(world) {
       if (best.kind === 'wolf') { player.wolvesDrivenOff += 1; }
       if (best.kind === 'alpha') { player.alphaSlain += 1; player.score += 50; addItem('pelt', 1); }
       if (best.kind === 'boar') { addItem('meat', 2); }
+      if (best.kind === 'deer') { player.deerSlain += 1; addItem('venison', 2); }
+      if (best.kind === 'bear') { player.bearSlain += 1; player.score += 50; addItem('hide', 2); }
     }
     return best;
   }
@@ -154,6 +167,21 @@ export function createPlayer(world) {
     if (player.cookedFish <= 0) return false;
     player.cookedFish -= 1;
     player.hunger = Math.min(100, player.hunger + COOKED_FISH_HUNGER);
+    player.health = Math.min(player.maxHealth, player.health + 6);
+    audio.eat();
+    return true;
+  }
+  function eatVenison(audio) {
+    if (player.inventory.venison <= 0) return false;
+    player.inventory.venison -= 1;
+    player.hunger = Math.min(100, player.hunger + VENISON_HUNGER);
+    audio.eat();
+    return true;
+  }
+  function eatCookedVenison(audio) {
+    if (player.cookedVenison <= 0) return false;
+    player.cookedVenison -= 1;
+    player.hunger = Math.min(100, player.hunger + COOKED_VENISON_HUNGER);
     player.health = Math.min(player.maxHealth, player.health + 6);
     audio.eat();
     return true;
@@ -193,6 +221,9 @@ export function createPlayer(world) {
     else player.stamina = Math.min(100, player.stamina + 9 * dt);
     const hungerRate = HUNGER_DRAIN_PER_SECOND * (sprinting ? HUNGER_SPRINT_MULTIPLIER : 1);
     player.hunger = Math.max(0, player.hunger - hungerRate * dt);
+    // Thirst drains steadily; a dry throat costs health.
+    player.thirst = Math.max(0, player.thirst - THIRST_DRAIN_PER_SECOND * dt);
+    if (player.thirst <= 0) player.health -= DEHYDRATION_DAMAGE_PER_SECOND * dt;
     const fire = worldRef.nearestFire(player.x, player.y);
     const nearFire = fire !== null && fire.distance < 240;
     const nearShelter = worldRef.buildingAt(player.x, player.y, 170) !== null;
@@ -200,10 +231,14 @@ export function createPlayer(world) {
     // The warm cloak halves how fast the night and the rain steal warmth.
     const nightDrain = WARMTH_NIGHT_DRAIN * (player.hasCloak ? CLOAK_NIGHT_DRAIN_MULTIPLIER : 1);
     const rainDrain = WARMTH_RAIN_DRAIN * (player.hasCloak ? CLOAK_RAIN_DRAIN_MULTIPLIER : 1);
+    const blizzardDrain = BLIZZARD_WARMTH_DRAIN * (player.hasCloak ? CLOAK_NIGHT_DRAIN_MULTIPLIER : 1);
     if (night && !nearFire) player.warmth = Math.max(0, player.warmth - nightDrain * dt);
     else if (worldRef.state.weather === 'rain' && !nearFire && !nearShelter) player.warmth = Math.max(0, player.warmth - rainDrain * dt);
     else if (nearFire) player.warmth = Math.min(100, player.warmth + WARMTH_FIRE_GAIN * dt);
     else if (!night) player.warmth = Math.min(100, player.warmth + 2 * dt);
+    // A blizzard steals warmth on top of the night cold, unless you are by
+    // a fire or under a roof.
+    if (worldRef.state.weather === 'blizzard' && !nearFire && !nearShelter) player.warmth = Math.max(0, player.warmth - blizzardDrain * dt);
     if (player.hunger <= 0) player.health -= 2.2 * dt;
     if (player.warmth <= 0) player.health -= 3 * dt;
     if (player.hunger > 55 && player.warmth > 40 && player.health > 0 && player.health < player.maxHealth) {
@@ -217,6 +252,6 @@ export function createPlayer(world) {
   }
   return {
     player, addItem, hasResources, spendResources, gatherNearest, attackNearest,
-    eatBerries, eatCookedMeat, eatFish, eatCookedFish, useBandage, step,
+    eatBerries, eatCookedMeat, eatFish, eatCookedFish, eatVenison, eatCookedVenison, useBandage, step,
   };
 }

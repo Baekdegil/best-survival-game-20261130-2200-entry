@@ -24,6 +24,13 @@ export const BERRIES_PER_PICK = 3;
 export const HERBS_PER_PICK = 2;
 export const HUNGER_DRAIN_PER_SECOND = 0.55;
 export const HUNGER_SPRINT_MULTIPLIER = 1.6;
+export const THIRST_DRAIN_PER_SECOND = 0.45;
+export const DEHYDRATION_DAMAGE_PER_SECOND = 2.2;
+export const WATERSKIN_CAPACITY = 3;
+export const WATERSKIN_THIRST_PER_DRINK = 40;
+export const BLIZZARD_WARMTH_DRAIN = 2.0;
+export const CROP_GROW_SECONDS = 150;
+export const CROP_STAGE_SECONDS = 75;
 export const HEALTH_REGEN_PER_SECOND = 1.6;
 export const WARMTH_NIGHT_DRAIN = 2.2;
 export const WARMTH_RAIN_DRAIN = 1.4;
@@ -49,6 +56,15 @@ export const CLOAK_RAIN_DRAIN_MULTIPLIER = 0.6;
 export const BOAR_HEALTH = 60;
 export const BOAR_DAMAGE = 12;
 export const BOAR_SPEED = 120;
+export const DEER_HEALTH = 30;
+export const DEER_SPEED = 170;
+export const DEER_FLEE_RANGE = 170;
+export const BEAR_HEALTH = 150;
+export const BEAR_DAMAGE = 20;
+export const BEAR_SPEED = 130;
+export const BEAR_NIGHT = 3;
+export const VENISON_HUNGER = 26;
+export const COOKED_VENISON_HUNGER = 44;
 export const AXE_DAMAGE = 25;
 export const AXE_DAMAGE_UPGRADED = 38;
 export const MEAT_HUNGER = 34;
@@ -71,8 +87,13 @@ export const RECIPES = {
   stoneSpear: { name: 'Stone Spear', cost: { wood: 3, stone: 4 }, needsWorkbench: true, desc: 'Long reach, 50 damage. The alpha fears it.' },
   warmCloak: { name: 'Warm Cloak', cost: { pelt: 1, herb: 2 }, needsWorkbench: true, desc: 'Alpha pelt cloak — halves night cold.' },
   cookedFish: { name: 'Cooked Fish', cost: { fish: 1 }, needsFire: true, desc: 'Needs a campfire nearby. Restores 40 hunger.' },
+  waterskin: { name: 'Waterskin', cost: { wood: 1, herb: 2 }, needsWorkbench: true, desc: 'Carry water — fill at the pond (E), drink with 8.' },
+  hoe: { name: 'Stone Hoe', cost: { wood: 2, stone: 2 }, needsWorkbench: true, desc: 'Till soil plots (E) to plant seeds and grow food.' },
+  cookedVenison: { name: 'Cooked Venison', cost: { venison: 1 }, needsFire: true, desc: 'Needs a campfire nearby. Restores 44 hunger.' },
+  chest: { name: 'Storage Chest', cost: { wood: 6, stone: 2 }, build: 'chest', desc: 'Store surplus food with E — take it back the same way.' },
+  torchPost: { name: 'Torch Post', cost: { wood: 3, stone: 1 }, build: 'torchPost', desc: 'Permanent light that scares wolves like a campfire.' },
 };
-export const RESOURCE_NAMES = { wood: 'Wood', stone: 'Stone', berry: 'Berries', herb: 'Herbs', meat: 'Raw Meat', fish: 'Fish', pelt: 'Wolf Pelt' };
+export const RESOURCE_NAMES = { wood: 'Wood', stone: 'Stone', berry: 'Berries', herb: 'Herbs', meat: 'Raw Meat', fish: 'Fish', pelt: 'Wolf Pelt', venison: 'Venison', hide: 'Bear Hide', seedBerry: 'Berry Seeds', seedHerb: 'Herb Seeds' };
 export const QUESTS = [
   { id: 'wood5', text: 'Gather 5 wood' },
   { id: 'fire', text: 'Light your first campfire' },
@@ -84,4 +105,8 @@ export const QUESTS = [
   { id: 'fish', text: 'Catch your first fish' },
   { id: 'alpha', text: 'Slay the alpha wolf' },
   { id: 'cloak', text: 'Craft the warm cloak' },
+  { id: 'drink', text: 'Drink from the pond' },
+  { id: 'plant', text: 'Plant your first crop' },
+  { id: 'deer', text: 'Hunt a deer' },
+  { id: 'torchPost', text: 'Build a torch post' },
 ];

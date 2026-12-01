@@ -7,6 +7,8 @@ import { createCreatures } from './creatures.js';
 import { createPlayer } from './player.js';
 import { createCrafting } from './crafting.js';
 import { createFishing } from './fishing.js';
+import { createWater } from './water.js';
+import { createFarming } from './farming.js';
 import { createBoss } from './boss.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
@@ -34,6 +36,8 @@ function createGame() {
   const playerApi = createPlayer(world);
   const crafting = createCrafting(playerApi, world, audio);
   const fishing = createFishing(playerApi, world, audio);
+  const water = createWater(playerApi, world, audio);
+  const farming = createFarming(playerApi, world, audio);
   const boss = createBoss(creatures);
   const game = {
     world,
@@ -42,6 +46,8 @@ function createGame() {
     player: playerApi.player,
     crafting,
     fishing,
+    water,
+    farming,
     boss,
     camera: { x: 0, y: 0 },
     messages: [],
@@ -87,6 +93,10 @@ function checkQuests() {
   if (p.fishCaught >= 1) game.completeQuest('fish', 'Catch your first fish');
   if (p.alphaSlain >= 1) game.completeQuest('alpha', 'Slay the alpha wolf');
   if (p.hasCloak) game.completeQuest('cloak', 'Craft the warm cloak');
+  if (p.drankPond) game.completeQuest('drink', 'Drink from the pond');
+  if (game.farming.state.plantedOnce) game.completeQuest('plant', 'Plant your first crop');
+  if (p.deerSlain >= 1) game.completeQuest('deer', 'Hunt a deer');
+  if (game.world.state.buildings.some((b) => b.kind === 'torchPost')) game.completeQuest('torchPost', 'Build a torch post');
 }
 
 function useHotbar(slot) {
@@ -107,6 +117,12 @@ function useHotbar(slot) {
   } else if (slot === 6) {
     if (game.playerApi.eatCookedFish(audio)) game.addMessage('Ate cooked fish (+40 hunger).');
     else game.addMessage('No cooked fish — cook a fish at a campfire.');
+  } else if (slot === 7) {
+    game.addMessage(game.water.drinkFromWaterskin());
+  } else if (slot === 8) {
+    if (game.playerApi.eatCookedVenison(audio)) game.addMessage('Ate cooked venison (+44 hunger).');
+    else if (game.playerApi.eatVenison(audio)) game.addMessage('Ate raw venison (+26 hunger).');
+    else game.addMessage('No venison — hunt a deer, cook it at a campfire.');
   } else if (slot === 1) {
     if (p.hasTorch) {
       p.torchLit = !p.torchLit;
@@ -117,13 +133,13 @@ function useHotbar(slot) {
 
 function craftMenuClick(mouseX, mouseY) {
   const panelW = 560;
-  const panelH = 620;
+  const panelH = 680;
   const px = VIEW_WIDTH / 2 - panelW / 2;
   const py = VIEW_HEIGHT / 2 - panelH / 2;
   const keys = Object.keys(RECIPES);
   for (let i = 0; i < keys.length; i += 1) {
-    const y = py + 84 + i * 36;
-    if (mouseX >= px + 24 && mouseX <= px + panelW - 24 && mouseY >= y && mouseY <= y + 34) {
+    const y = py + 84 + i * 30;
+    if (mouseX >= px + 24 && mouseX <= px + panelW - 24 && mouseY >= y && mouseY <= y + 28) {
       const key = keys[i];
       const before = game.cookedOnce;
       const ok = game.crafting.craft(key);
@@ -142,6 +158,8 @@ function stepGame(dt) {
   if (clock.crossedDawn) {
     game.addMessage(`Day ${game.world.state.day} breaks over the vale.`);
     audio.dayBreak();
+    // A new deer wanders in at dawn while the herd is thin.
+    if (game.creatures.creatures.filter((c) => c.kind === 'deer' && c.alive).length < 2) game.creatures.spawnDeer();
   }
   const move = input.moveVector();
   const status = game.playerApi.step(dt, move, game.world, game.creatures, audio);
@@ -169,13 +187,21 @@ function stepGame(dt) {
         checkQuests();
       }
       if (creature.kind === 'boar') game.playerApi.addItem('meat', 2);
-      game.world.addFloat(creature.x, creature.y - 30, creature.kind === 'boar' ? '+2 meat' : creature.kind === 'alpha' ? '+1 wolf pelt!' : 'Wolf driven off!', '#ffd94d');
+      if (creature.kind === 'deer') { game.player.deerSlain += 1; game.playerApi.addItem('venison', 2); checkQuests(); }
+      if (creature.kind === 'bear') {
+        game.player.bearSlain += 1;
+        game.player.score += 50;
+        game.playerApi.addItem('hide', 2);
+        game.addMessage('The bear falls! Two thick hides — and the vale is safer tonight.');
+        checkQuests();
+      }
+      game.world.addFloat(creature.x, creature.y - 30, creature.kind === 'boar' ? '+2 meat' : creature.kind === 'alpha' ? '+1 wolf pelt!' : creature.kind === 'deer' ? '+2 venison' : creature.kind === 'bear' ? '+2 bear hide!' : 'Wolf driven off!', '#ffd94d');
     },
     creatureAttack(creature, damage) {
       game.player.health = Math.max(0, game.player.health - damage);
       game.world.burst(game.player.x, game.player.y - 10, '#d94f4f', 8);
       audio.wolfBite();
-      game.addMessage(creature.kind === 'alpha' ? 'The alpha wolf mauls you!' : creature.kind === 'wolf' ? 'A wolf bites you!' : 'The boar charges you!');
+      game.addMessage(creature.kind === 'alpha' ? 'The alpha wolf mauls you!' : creature.kind === 'bear' ? 'The bear mauls you — get to the fire!' : creature.kind === 'wolf' ? 'A wolf bites you!' : 'The boar charges you!');
     },
   });
   if (game.world.isNight() && game.nightSpawnedDay !== game.world.state.day) {
@@ -189,6 +215,14 @@ function stepGame(dt) {
     game.boss.spawnAlpha(2, game.player.x, game.player.y);
     game.addMessage('A huge shape moves at the treeline — the ALPHA WOLF hunts tonight!');
     audio.wolfHowl();
+  }
+  // From night 3 a bear prowls the vale — slow, very strong, worth two hides.
+  if (game.world.isNight() && game.world.state.day >= 3) {
+    const bear = game.creatures.spawnBear(game.world.state.day, game.player.x, game.player.y);
+    if (bear) {
+      game.addMessage('A BEAR lumbers out of the dark — it does not fear fire!');
+      audio.wolfHowl();
+    }
   }
   for (let i = game.messages.length - 1; i >= 0; i -= 1) {
     game.messages[i].life -= dt;
@@ -238,19 +272,50 @@ function handleKeys() {
       const result = game.fishing.reelIn();
       if (result) game.addMessage(result);
       checkQuests();
-    } else if (game.player.hasRod && game.fishing.atPondEdge(game.player.x, game.player.y)) {
-      const result = game.fishing.startFishing();
-      if (result) game.addMessage(result);
+    } else if (game.water.atPondEdge(game.player.x, game.player.y)) {
+      // At the pond: drink or fill the waterskin — unless you hold a rod,
+      // in which case E belongs to fishing.
+      const drinkResult = game.water.interactAtPond();
+      if (drinkResult !== null) {
+        game.addMessage(drinkResult);
+        checkQuests();
+      } else if (game.player.hasRod) {
+        const result = game.fishing.startFishing();
+        if (result) game.addMessage(result);
+      } else {
+        const gathered = game.playerApi.gatherNearest(game.world, audio);
+        if (gathered === null) game.addMessage('Nothing to gather here — move closer to a tree, rock or bush.');
+      }
     } else {
-      const gathered = game.playerApi.gatherNearest(game.world, audio);
-      if (gathered === null) {
-        const attacked = game.playerApi.attackNearest(game.creatures, audio);
-        if (attacked === null) game.addMessage('Nothing to gather here — move closer to a tree, rock or bush.');
+      // A storage chest nearby takes E before gathering: store food in it,
+      // or take stored food back out.
+      const chestResult = game.world.interactChest(game.playerApi);
+      if (chestResult !== null) {
+        game.addMessage(chestResult);
+        checkQuests();
+      } else if (game.player.hasHoe) {
+        const farmResult = game.farming.interact();
+        if (farmResult !== null) {
+          game.addMessage(farmResult);
+          checkQuests();
+        } else {
+          const gathered = game.playerApi.gatherNearest(game.world, audio);
+          if (gathered === null) {
+            const attacked = game.playerApi.attackNearest(game.creatures, audio);
+            if (attacked === null) game.addMessage('Nothing to gather here — move closer to a tree, rock or bush.');
+          }
+        }
+      } else {
+        const gathered = game.playerApi.gatherNearest(game.world, audio);
+        if (gathered === null) {
+          const attacked = game.playerApi.attackNearest(game.creatures, audio);
+          if (attacked === null) game.addMessage('Nothing to gather here — move closer to a tree, rock or bush.');
+        }
       }
     }
   }
   if (input.wasPressed('Space')) game.playerApi.attackNearest(game.creatures, audio);
-  const digits = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
+  const digits = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
   for (let i = 0; i < digits.length; i += 1) {
     if (input.wasPressed(digits[i])) useHotbar(i);
   }
